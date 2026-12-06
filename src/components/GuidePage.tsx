@@ -245,6 +245,19 @@ export function GuidePage({
   const nextActionChecked = effectiveNextActionEvidence?.verificationMethod === 'documented' ||
     effectiveNextActionEvidence?.verificationMethod === 'tested';
   const routeTone = getRouteToneClasses(effectiveRoute);
+  const actionSource = nextActionChecked && !noConfirmedRoute ? getSafeHref(effectiveNextActionEvidence?.sourceUrl) : undefined;
+  const amberBadge = 'inline-flex w-fit rounded-full border border-amber-200 bg-[#FFFBEB] px-2.5 py-1 text-xs font-semibold text-[#78350F]';
+  const showRegistrationBadge = effectiveRoute === 'unverified' && listing === 'not_listed';
+  const difficulty = effectiveRoute === 'unverified' || !nextActionChecked
+    ? { label: 'Unknown', reason: 'The setup path or first step is not verified.' }
+    : isManagedRoute
+      ? { label: 'Simpler setup', reason: 'No provider app to register on this route.' }
+      : { label: 'More setup', reason: domain === 'snapchat.com' ? 'Requires your own OAuth app and a Snap Organization Admin.' : 'You handle the provider-side setup.' };
+  const verifiedWait = !selectedRouteDiffers && guide.effortAndTimeline.approvalWaitStatus !== 'timeline_unverified' &&
+    guide.effortAndTimeline.approvalWaitEvidence?.verificationMethod === 'documented' ? guide.effortAndTimeline.approvalWaitText : undefined;
+  const overviewWait = isManagedRoute ? 'Workspace-dependent' : verifiedWait || 'Not verified';
+  const hasPrerequisites = isManagedRoute || (!separateBaseSteps && guide.prerequisites.length > 0) ||
+    Boolean(activeScenario?.additionalPrerequisites?.length);
   const websiteHref = getSafeHref(guide.providerWebsite);
   const composioDirHref = getSafeHref(guide.composioStatus.directoryUrl);
   const composioToolkitHref = getSafeHref(guide.composioStatus.toolkitDocUrl);
@@ -365,43 +378,45 @@ export function GuidePage({
                 </span>
               )}
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              {noConfirmedRoute ? 'No setup route confirmed from the sources checked.' : guide.summary}
-            </p>
           </div>
         </div>
 
-        {/* Recommended Route + Immediate Next Action Box */}
-        <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-6 space-y-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className={`text-xs font-semibold ${routeTone.labelColor}`}>
-              Recommended Route · {routeTone.routeCategory}
-            </span>
-            {activeScenario && (
-              <span className="text-xs text-slate-500">
-                Scenario: {activeScenario.label}
-              </span>
-            )}
+        <section aria-labelledby="integration-overview" className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/60">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 sm:px-5">
+            <h2 id="integration-overview" className="text-base font-bold text-slate-900">Integration overview</h2>
+            {showRegistrationBadge && <span className={amberBadge}>Registration unverified</span>}
+            {!showRegistrationBadge && activeScenario && <span className="text-xs font-medium text-slate-600">{activeScenario.label}</span>}
           </div>
-          <h2 className="text-xl font-bold text-slate-900">
-            {noConfirmedRoute ? 'Public OAuth registration not verified' : effectiveRouteLabel}
-          </h2>
-          <div className="pt-1">
-            <span className="text-xs font-semibold text-slate-700">
-              Immediate next action:{' '}
-            </span>
-            <span className="text-sm font-medium text-slate-900">
+          <dl className="grid gap-2 border-b border-slate-200 bg-white px-4 py-3 text-xs text-slate-700 sm:grid-cols-3 sm:px-5">
+            <div><dt className="font-semibold text-slate-900">Difficulty</dt><dd><span className="font-semibold">{difficulty.label}.</span> {difficulty.reason}</dd></div>
+            <div><dt className="font-semibold text-slate-900">Hands-on setup</dt><dd>Not independently timed</dd></div>
+            <div><dt className="font-semibold text-slate-900">Approval wait</dt><dd>{overviewWait}</dd></div>
+          </dl>
+          <ol className="space-y-3 px-4 py-4 text-sm leading-relaxed text-slate-700 sm:px-5">
+            <li><strong className="text-slate-900">1. Objective:</strong>{' '}Find a supported way to connect {displayName} to your AI product.</li>
+            <li><strong className="text-slate-900">2. Route:</strong>{' '}
+              {noConfirmedRoute ? 'No verified setup route yet.' : effectiveRouteLabel}{' '}
+              <span className={`text-xs font-semibold ${routeTone.labelColor}`}>({listingLabel})</span>
+            </li>
+            <li className="rounded-lg border border-blue-200 border-l-4 border-l-blue-500 bg-blue-50 px-3 py-2.5 text-slate-900">
+              <strong className="text-blue-950">3. First action:</strong>{' '}
               {noConfirmedRoute ? researchHandoff : effectiveNextAction}
-            </span>
-            <EvidenceLine
-              evidence={noConfirmedRoute ? undefined : effectiveNextActionEvidence}
-              fallbackLabel={noConfirmedRoute ? "Research handoff, not a verified setup step." : "No checked excerpt supports this action. Confirm it in official docs or with provider support before acting."}
-            />
-          </div>
-          <p className="text-sm leading-relaxed text-slate-600">
-            {noConfirmedRoute ? (oauthDocumented ? 'Provider documentation explains third-party OAuth, but the checked sources did not verify a public registration path and first setup action.' : 'No public API or OAuth registration documentation was confirmed on the official pages checked. This does not mean access is unavailable.') : effectiveReasoning}
-          </p>
-        </div>
+              {actionSource && <a href={actionSource} target="_blank" rel="noopener noreferrer" aria-label="Official source for the first action (opens in a new tab)" className="mt-1 flex w-fit items-center gap-1 text-xs font-semibold text-blue-800 underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">Official source <ExternalLink className="h-3 w-3" aria-hidden="true" /></a>}
+              {!nextActionChecked && !noConfirmedRoute && <span className={`mt-1 block ${amberBadge}`}>First action unverified</span>}
+            </li>
+            <li><strong className="text-slate-900">4. What to check:</strong>{' '}
+              {noConfirmedRoute
+                ? oauthDocumented ? 'OAuth is documented, but public registration and the first setup action are not verified.' : 'No public API or OAuth registration docs were confirmed on the pages checked. That does not mean access is unavailable.'
+                : !nextActionChecked ? 'Confirm the first action in official developer docs or with provider support before acting.'
+                : isManagedRoute ? 'Check whether the managed permissions fit and whether your workspace requires approval.'
+                : 'Check the provider’s approval requirements and timeline before setting a launch date.'}
+            </li>
+            <li><strong className="text-slate-900">5. Expected result:</strong>{' '}
+              {effectiveRoute === 'unverified' ? 'Confirm an official route before starting setup.' : 'In a test account, a documented read-only action returns the expected result.'}
+              {effectiveRoute !== 'unverified' && <span className="block text-xs text-slate-600">Suggested test. Not run by AuthRoute.</span>}
+            </li>
+          </ol>
+        </section>
 
         {(effectiveRoute === 'composio_managed' || effectiveRoute === 'register_own_app') && (
           <section aria-labelledby="auth-ownership" className="rounded-lg border border-slate-200 p-5 space-y-3">
@@ -435,32 +450,17 @@ export function GuidePage({
           </dl>
         </section>
 
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" aria-label="Evidence for the selected route">
-          <dl className="mb-3 grid gap-3 sm:grid-cols-3">
+        <details className="rounded-lg border border-slate-200 px-4 py-3 text-sm text-slate-700">
+          <summary className="cursor-pointer font-semibold text-slate-900">Route evidence and source quote</summary>
+          <dl className="mt-3 grid gap-3 sm:grid-cols-3">
             <div><dt className="font-semibold">Composio listing</dt><dd>{listingLabel}</dd></div>
             <div><dt className="font-semibold">Provider OAuth</dt><dd>{oauthDocumented ? 'Documented in checked sources' : 'Not confirmed in checked sources'}</dd></div>
             <div><dt className="font-semibold">First setup action</dt><dd>{noConfirmedRoute ? 'Not verified · research handoff' : nextActionChecked ? 'Backed by a checked source' : 'Not verified'}</dd></div>
           </dl>
-          <span className="font-semibold text-slate-900">What to confirm before proceeding: </span>
-          {!nextActionChecked
-            ? 'The first action is unverified. Check official developer docs or ask the provider before starting setup.'
-            : isManagedRoute
-              ? 'The first action is sourced. Check that the managed permissions fit your intended action and whether the target workspace requires approval. A documented route is not proof that a connection succeeded.'
-              : 'The first action is sourced. Before committing to a launch date, check which approval applies to this route and whether the provider publishes a review timeline.'}
-        </div>
-
-        {guide.evidenceGate && (
-          <p className="text-xs text-slate-600">
-            Evidence check: {guide.evidenceGate.claimsPassed} of {guide.evidenceGate.claimsChecked} important claims
-            passed across the guide, including any alternate-route material (excerpt found word for word on the cited page
-            {guide.evidenceGate.supportCheck === 'model'
-              ? ' and confirmed to support the claim by an automated check'
-              : guide.evidenceGate.supportCheck === 'human'
-                ? ' and reviewed by hand'
-                : '; the support check could not run, so nothing else is shown as verified'}
-            ). Claims that failed are marked Unverified and listed under missing facts.
-          </p>
-        )}
+          {!noConfirmedRoute && <p className="mt-3">{effectiveReasoning}</p>}
+          <EvidenceLine evidence={noConfirmedRoute ? undefined : effectiveNextActionEvidence} fallbackLabel={noConfirmedRoute ? 'Research handoff, not a verified setup step.' : 'No checked excerpt supports this action.'} />
+          {guide.evidenceGate && <p className="mt-3 text-xs text-slate-600">{guide.evidenceGate.claimsPassed} of {guide.evidenceGate.claimsChecked} important claims passed across the full guide, including any alternate routes. Unsupported claims are flagged under Missing or Unverified Facts.</p>}
+        </details>
 
         {/* Focused Interactive Follow-Up Question */}
         {guide.followUpQuestion && (
@@ -673,8 +673,8 @@ export function GuidePage({
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
         {/* Primary Column (8 cols) */}
         <div className="lg:col-span-8 space-y-8">
-          {/* 01. Prerequisites & Who Needs to Act */}
-          <section className="rounded-xl border border-slate-200 bg-white p-7 space-y-4">
+          {/* Prerequisites & Who Needs to Act */}
+          {hasPrerequisites && <section className="rounded-xl border border-slate-200 bg-white p-7 space-y-4">
             <h2 className="text-lg font-bold text-slate-900">
               01. Prerequisites &amp; Who Needs to Act
             </h2>
@@ -711,9 +711,9 @@ export function GuidePage({
                 </div>
               ))}
             </div>
-          </section>
+          </section>}
 
-          {/* 02. Ordered Setup Steps */}
+          {/* Ordered Setup Steps */}
           <section className="rounded-xl border border-slate-200 bg-white p-7 space-y-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-lg font-bold text-slate-900">
@@ -823,7 +823,7 @@ export function GuidePage({
             ))}
           </section>
 
-          {/* 03. Likely Blockers & Next Practical Action */}
+          {/* Likely Blockers & Next Practical Action */}
           <section className="rounded-xl border border-slate-200 bg-white p-7 space-y-4">
             <h2 className="text-lg font-bold text-slate-900">
               03. Likely Blockers &amp; Next Practical Action
@@ -861,22 +861,24 @@ export function GuidePage({
           {/* 04. Missing & Unverified Facts */}
           <section className="rounded-xl border border-slate-200 bg-white p-7 space-y-4">
             <h2 className="text-lg font-bold text-slate-900">
-              04. Missing or Unverified Facts
+              Missing or Unverified Facts
             </h2>
             {noConfirmedRoute ? (
               <p className="text-sm text-slate-600">{oauthDocumented ? 'The public app registration steps are still unverified.' : 'Public API and OAuth registration documentation was not confirmed.'} {researchHandoff}</p>
             ) : guide.missingFacts.length === 0 ? (
               <p className="text-sm text-slate-600">
-                All core setup questions were verified in the fetched official documentation.
+                No additional gaps were recorded. This does not mean the integration was tested.
               </p>
             ) : (
-              <div className="divide-y divide-slate-200">
+              <details className="rounded-lg border border-amber-200 bg-amber-50/40 p-3">
+                <summary className="cursor-pointer text-sm font-semibold text-amber-900">{guide.missingFacts.length} {guide.missingFacts.length === 1 ? 'fact' : 'facts'} unverified · show details</summary>
+                <div className="mt-3 divide-y divide-slate-200">
                 {guide.missingFacts.map((item, idx) => {
                   const resolveHref = getSafeHref(item.resolveUrl);
                   return (
                     <div key={idx} className="py-4 first:pt-0 last:pb-0 space-y-1">
                       <h3 className="text-sm font-bold text-amber-900">
-                        {item.fact}
+                        {item.fact.replace(/^Unverified \([^)]*\):\s*/i, '')}
                       </h3>
                       <p className="text-xs leading-relaxed text-slate-600">
                         <span className="font-semibold text-slate-700">
@@ -904,7 +906,8 @@ export function GuidePage({
                     </div>
                   );
                 })}
-              </div>
+                </div>
+              </details>
             )}
           </section>
         </div>

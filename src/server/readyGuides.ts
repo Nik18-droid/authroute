@@ -4,7 +4,68 @@ import { applyReadyEvidence } from './readyEvidence.ts';
 const VERIFIED_DATE = '2026-12-05';
 const VERIFIED_ISO = '2026-12-05T23:27:00.000Z';
 
+const SNAP_CHECKED = '2026-12-06';
+const SNAP_CHECKED_ISO = '2026-12-06T16:14:00.000Z';
+const SNAP_AUTH = 'https://developers.snap.com/marketing-api/Ads-API/authentication';
+const SNAP_TOOLKIT = 'https://docs.composio.dev/toolkits/snapchat';
+const SNAP_KB = 'https://docs.composio.dev/kb/guide/toolkits-snapchat';
+const SNAP_LIST = 'https://docs.composio.dev/toolkits/managed-auth';
+const snapEvidence = (excerpt: string) => ({
+  sourceUrl: SNAP_AUTH, sourceTitle: 'Snap for Developers: Marketing API authentication',
+  dateChecked: SNAP_CHECKED, verificationMethod: 'documented' as const,
+  excerpt,
+});
+const snapSetup = snapEvidence("OAuth apps are set up in the 'Business Details' section in Snap Business Manager, you need to be an Organization Admin to see the app dashboard");
+const snapRedirect = snapEvidence('When setting up an OAuth app you need to provide a name and a redirect_uri');
+const snapOAuth = snapEvidence('The Snapchat Marketing API uses OAuth 2.0 access tokens to authenticate requests.');
+const snapNext = 'As an Organization Admin, open Business Details in Snap Business Manager to set up your Marketing API OAuth app.';
+
 const RAW_READY_GUIDES: IntegrationGuide[] = [
+  {
+    id: 'snapchat', kind: 'ready', providerName: 'Snapchat', providerDomain: 'snapchat.com',
+    providerWebsite: 'https://www.snapchat.com/', createdAt: SNAP_CHECKED_ISO, updatedAt: SNAP_CHECKED_ISO,
+    summary: 'Marketing API only. Composio lists Snapchat, but you supply your own OAuth app.',
+    recommendedRoute: 'register_own_app', routeLabel: 'Register your own Marketing API OAuth app',
+    immediateNextAction: snapNext, immediateNextActionEvidence: snapSetup,
+    routeReasoning: 'Composio lists Snapchat as bring-your-own OAuth. Snap documents an Organization Admin setting up the Marketing API OAuth app in Business Manager. This guide does not cover consumer Snapchat.',
+    composioStatus: { status: 'bring_your_own', toolkitName: 'Snapchat', toolkitSlug: 'SNAPCHAT',
+      toolkitDocUrl: SNAP_TOOLKIT, directoryUrl: SNAP_LIST, checkedAt: SNAP_CHECKED_ISO,
+      note: 'The listed Snapchat toolkit is for the Marketing API and Ads Manager. Composio-managed OAuth is not available for this toolkit.' },
+    socialLoginCheck: { thirdPartyOAuthVerified: true, onlyConsumerSocialLoginDetected: false,
+      summary: 'Snap documents OAuth 2.0 for the Marketing API. That is not evidence for consumer Snapchat access.', evidence: snapOAuth },
+    prerequisites: [{ text: 'Organization Admin access to see the Business Manager app dashboard.', actor: 'workspace_admin', required: true, evidence: snapSetup }],
+    steps: [
+      { stepNumber: 1, title: 'Open Business Details in Snap Business Manager', instruction: snapNext,
+        actor: 'workspace_admin', directUrl: SNAP_AUTH, directUrlLabel: 'Official Snap setup instructions',
+        completionSignal: 'An Organization Admin can open the app dashboard.', verificationMethod: 'documented', evidence: snapSetup },
+      { stepNumber: 2, title: 'Provide the app name and redirect URI',
+        instruction: 'For the OAuth app, enter a name and a redirect URI.',
+        actor: 'developer', directUrl: SNAP_KB, directUrlLabel: 'Composio’s Snapchat setup guide',
+        completionSignal: 'You have confirmed the redirect URI for the intended configuration.', verificationMethod: 'documented', evidence: snapRedirect },
+    ],
+    agentProbe: { status: 'not_applicable', observedFields: [],
+      agentPreparedItems: ['Checked the Composio listing and Snap’s public Marketing API documentation.'],
+      stoppedReason: 'A signed-in registration session was not tested; no app or credentials were created.',
+      developerNextAction: 'Use an authorized Snap Business Manager account to complete setup and confirm the permissions needed for your use case.', checkedAt: SNAP_CHECKED_ISO },
+    effortAndTimeline: { handsOnRange: 'Not independently timed', handsOnBasis: 'Depends on existing Organization Admin access and the intended app configuration.',
+      approvalWaitStatus: 'timeline_unverified', approvalWaitText: 'Timeline unverified',
+      approvalWaitBasis: 'No approval timeline was verified for this particular Marketing API setup.' },
+    blockers: [{ title: 'App dashboard is not visible', description: 'Snap documents an Organization Admin requirement to see the app dashboard.',
+      actor: 'workspace_admin', nextAction: 'Ask an Organization Admin to check Business Details in the intended organization.', evidence: snapSetup }],
+    missingFacts: [{ fact: 'Approval requirements and wait for your specific permissions', whyItMatters: 'The first setup action is documented, but launch timing can depend on the access needed.',
+      whereToResolve: 'Confirm the requirements for the specific suite of actions with Snap before planning a launch.', resolveUrl: SNAP_AUTH }],
+    sourceWarnings: [],
+    sourcesChecked: [
+      { url: SNAP_LIST, title: 'Composio Managed OAuth Apps Directory', category: 'composio_directory', status: 'fetched', httpStatus: 200, checkedAt: SNAP_CHECKED_ISO },
+      { url: SNAP_TOOLKIT, title: 'Composio Snapchat toolkit', category: 'composio_directory', status: 'fetched', httpStatus: 200, checkedAt: SNAP_CHECKED_ISO },
+      { url: SNAP_AUTH, title: 'Snap for Developers: Marketing API authentication', category: 'provider_docs', status: 'fetched', httpStatus: 200, checkedAt: SNAP_CHECKED_ISO },
+    ],
+    qaVerificationNotes: [
+      { claim: 'Snapchat is listed but requires customer-owned OAuth credentials', sourceUrl: SNAP_TOOLKIT, dateChecked: SNAP_CHECKED, status: 'confirmed', note: 'Confirmed the toolkit is for the Marketing API and does not offer managed OAuth.' },
+      { claim: 'First step in Business Manager', sourceUrl: SNAP_AUTH, dateChecked: SNAP_CHECKED, status: 'corrected', note: 'Replaced the generic registration handoff with Snap’s documented Business Details entry point and Organization Admin requirement.' },
+      { claim: 'Approval timeline for the intended permissions', sourceUrl: SNAP_AUTH, dateChecked: SNAP_CHECKED, status: 'could_not_verify', note: 'No timeline was confirmed; no authenticated setup or approval was attempted.' },
+    ],
+  },
   {
     id: 'github',
     kind: 'ready',
