@@ -1,0 +1,1030 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  ExternalLink,
+  Link2,
+  Loader2,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
+import type { IntegrationGuide, SourceRecord } from '../shared/types';
+import {
+  formatActorRole,
+  formatShortDate,
+  formatVerificationMethod,
+  getRouteToneClasses,
+  getSafeHref,
+} from '../lib/safeUrl';
+import { EvidenceLine } from './EvidenceLine';
+
+interface GuidePageProps {
+  guideId: string;
+  onNavigateHome: () => void;
+  onShareReady: (shareUrl: string | undefined) => void;
+  copiedShare: boolean;
+  onCopyShare: () => void;
+}
+
+interface ReverifyResult {
+  checkedAt: string;
+  results: Array<{
+    url: string;
+    title: string;
+    previousStatus: SourceRecord['status'];
+    liveStatus: SourceRecord['status'];
+    httpStatus?: number;
+    redirectTarget?: string;
+    errorReason?: string;
+  }>;
+}
+
+export function GuidePage({
+  guideId,
+  onNavigateHome,
+  onShareReady,
+  copiedShare,
+  onCopyShare,
+}: GuidePageProps) {
+  const [guide, setGuide] = useState<IntegrationGuide | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedScenarioId, setSelectedScenarioId] = useState<string>('');
+
+  const [verifying, setVerifying] = useState(false);
+  const [verifyReport, setVerifyReport] = useState<ReverifyResult | null>(null);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [simHostOnVerify, setSimHostOnVerify] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    setVerifyReport(null);
+    setVerifyError(null);
+
+    fetch(`/api/guides/${encodeURIComponent(guideId)}`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Guide not found.');
+        }
+        return data.guide as IntegrationGuide;
+      })
+      .then((loaded) => {
+        if (cancelled) return;
+        setGuide(loaded);
+        const urlParams = new URLSearchParams(window.location.search);
+        const scenarioParam = urlParams.get('scenario');
+        const validScenario = loaded.followUpQuestion?.options.find(
+          (o) => o.id === scenarioParam
+        );
+        const initialId =
+          validScenario?.id ||
+          loaded.followUpQuestion?.defaultOptionId ||
+          loaded.followUpQuestion?.options[0]?.id ||
+          '';
+        setSelectedScenarioId(initialId);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : 'Failed to load guide.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [guideId]);
+
+  // Keep shareable URL synced with selected scenario
+  useEffect(() => {
+    if (!guide) {
+      onShareReady(undefined);
+      return;
+    }
+    const base = `${window.location.origin}/g/${guide.id}`;
+    const fullUrl = selectedScenarioId
+      ? `${base}?scenario=${encodeURIComponent(selectedScenarioId)}`
+      : base;
+    onShareReady(fullUrl);
+  }, [guide, selectedScenarioId, onShareReady]);
+
+  const activeScenario = useMemo(() => {
+    if (!guide?.followUpQuestion) return null;
+    return (
+      guide.followUpQuestion.options.find((o) => o.id === selectedScenarioId) ||
+      guide.followUpQuestion.options[0] ||
+      null
+    );
+  }, [guide, selectedScenarioId]);
+
+  const handleSelectScenario = (optionId: string) => {
+    setSelectedScenarioId(optionId);
+    const nextUrl = `/g/${guideId}?scenario=${encodeURIComponent(optionId)}`;
+    window.history.replaceState({}, '', nextUrl);
+  };
+
+  const handleReverifySources = async () => {
+    if (!guide) return;
+    setVerifying(true);
+    setVerifyError(null);
+    try {
+      const patterns = simHostOnVerify
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await fetch(
+        `/api/guides/${encodeURIComponent(guide.id)}/verify-sources`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            simulateUnavailablePatterns: patterns.length ? patterns : undefined,
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not re-verify sources.');
+      }
+      setVerifyReport(data as ReverifyResult);
+    } catch (err) {
+      setVerifyError(
+        err instanceof Error ? err.message : 'Source verification failed.'
+      );
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <main className="mx-auto max-w-6xl px-6 py-10 space-y-6">
+        <div className="h-8 w-40 rounded bg-slate-200 animate-pulse" />
+        <div className="h-56 rounded-xl border border-slate-200 bg-white p-8 animate-pulse" />
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+          <div className="lg:col-span-8 h-96 rounded-xl border border-slate-200 bg-white animate-pulse" />
+          <div className="lg:col-span-4 h-96 rounded-xl border border-slate-200 bg-white animate-pulse" />
+        </div>
+      </main>
+    );
+  }
+
+  if (error || !guide) {
+    return (
+      <main className="mx-auto max-w-3xl px-6 py-16">
+        <div className="rounded-xl border border-slate-200 bg-white p-8">
+          <h1 className="text-xl font-bold text-slate-900">Guide unavailable</h1>
+          <p className="mt-2 text-sm text-slate-600">
+            {error || 'This guide link could not be found.'}
+          </p>
+          <button
+            type="button"
+            onClick={onNavigateHome}
+            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 cursor-pointer"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>Back to Provider Research</span>
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const effectiveRoute = activeScenario?.recommendedRoute || guide.recommendedRoute;
+  const effectiveRouteLabel = activeScenario?.routeLabel || guide.routeLabel;
+  const effectiveNextAction =
+    activeScenario?.immediateNextAction || guide.immediateNextAction;
+  const effectiveReasoning =
+    activeScenario?.routeReasoning || guide.routeReasoning;
+  const effectiveApprovalWait =
+    activeScenario?.approvalWaitOverride || guide.effortAndTimeline.approvalWaitText;
+
+  const routeTone = getRouteToneClasses(effectiveRoute);
+  const websiteHref = getSafeHref(guide.providerWebsite);
+  const composioDirHref = getSafeHref(guide.composioStatus.directoryUrl);
+  const composioToolkitHref = getSafeHref(guide.composioStatus.toolkitDocUrl);
+  const probeUrlHref = getSafeHref(guide.agentProbe.entryPointUrl);
+
+  const fetchedCount = guide.sourcesChecked.filter(
+    (s) => s.status === 'fetched' || s.status === 'redirected_to_login'
+  ).length;
+  const failedCount = guide.sourcesChecked.filter(
+    (s) => s.status === 'failed' || s.status === 'simulated_unavailable'
+  ).length;
+
+  const shareDisplayUrl = `${window.location.origin}/g/${guide.id}${
+    selectedScenarioId ? `?scenario=${encodeURIComponent(selectedScenarioId)}` : ''
+  }`;
+
+  return (
+    <main className="mx-auto max-w-6xl px-6 py-8 space-y-8">
+      {/* Breadcrumb & Guide Meta Row */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+          <button
+            type="button"
+            onClick={onNavigateHome}
+            className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Research</span>
+          </button>
+          <span aria-hidden="true">/</span>
+          <span className="font-semibold text-slate-900">{guide.providerName}</span>
+          <span aria-hidden="true">·</span>
+          <span>{guide.kind === 'ready' ? 'Ready Guide' : 'Live Researched Guide'}</span>
+          <span aria-hidden="true">·</span>
+          <span className="font-mono tabular-nums">
+            Checked {formatShortDate(guide.updatedAt)}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="font-mono tabular-nums">
+            {fetchedCount} verified{failedCount > 0 ? `, ${failedCount} unavailable` : ''}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={onCopyShare}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
+        >
+          {copiedShare ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+              <span className="text-emerald-700">Share link copied</span>
+            </>
+          ) : (
+            <>
+              <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="font-mono truncate max-w-xs">{shareDisplayUrl}</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Source Unavailability Warning Banner (Acceptance Test 4) */}
+      {guide.sourceWarnings.length > 0 && (
+        <section
+          role="alert"
+          className="rounded-xl border border-amber-300 bg-amber-50/70 p-6 space-y-3"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle
+              className="h-5 w-5 text-amber-800 shrink-0 mt-0.5"
+              aria-hidden="true"
+            />
+            <div>
+              <h2 className="text-base font-bold text-amber-950">
+                Partial source unavailability detected — supported guidance preserved, missing facts flagged
+              </h2>
+              <p className="mt-1 text-sm text-amber-900">
+                One or more official sources could not be fetched during live retrieval. Claims from reachable sources remain below; gaps from unavailable pages were NOT invented from memory.
+              </p>
+            </div>
+          </div>
+          <ul className="space-y-2 pl-8 text-xs text-amber-950">
+            {guide.sourceWarnings.map((w, i) => (
+              <li key={i} className="space-y-0.5">
+                <div className="font-mono break-all font-semibold">{w.url}</div>
+                <div>
+                  <span className="font-semibold">Failure:</span> {w.reason} —{' '}
+                  <span className="font-semibold">Impact:</span> {w.impact}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Top Decision Header: Recommended Route & Immediate Next Action */}
+      <section className="rounded-xl border border-slate-200 bg-white p-8 space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-3xl">
+            <div className="flex flex-wrap items-baseline gap-3">
+              <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+                {guide.providerName}
+              </h1>
+              {websiteHref ? (
+                <a
+                  href={websiteHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-mono text-sm text-slate-500 hover:text-blue-700"
+                >
+                  <span>{guide.providerDomain}</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              ) : (
+                <span className="font-mono text-sm text-slate-500">
+                  {guide.providerDomain}
+                </span>
+              )}
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              {guide.summary}
+            </p>
+          </div>
+        </div>
+
+        {/* Recommended Route + Immediate Next Action Box */}
+        <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-6 space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <span className={`text-xs font-semibold ${routeTone.labelColor}`}>
+              Recommended Route · {routeTone.routeCategory}
+            </span>
+            {activeScenario && (
+              <span className="text-xs text-slate-500">
+                Scenario: {activeScenario.label}
+              </span>
+            )}
+          </div>
+          <h2 className="text-xl font-bold text-slate-900">
+            {effectiveRouteLabel}
+          </h2>
+          <div className="pt-1">
+            <span className="text-xs font-semibold text-slate-700">
+              Immediate next action:{' '}
+            </span>
+            <span className="text-sm font-medium text-slate-900">
+              {effectiveNextAction}
+            </span>
+          </div>
+          <p className="text-sm leading-relaxed text-slate-600">
+            {effectiveReasoning}
+          </p>
+        </div>
+
+        {/* Focused Interactive Follow-Up Question */}
+        {guide.followUpQuestion && (
+          <div className="pt-2 space-y-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Focused follow-up: {guide.followUpQuestion.question}
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-600">
+                {guide.followUpQuestion.context}
+              </p>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label={guide.followUpQuestion.question}
+              className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3"
+            >
+              {guide.followUpQuestion.options.map((opt) => {
+                const isSelected = activeScenario?.id === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => handleSelectScenario(opt.id)}
+                    className={`text-left rounded-lg border p-4 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${
+                      isSelected
+                        ? 'border-blue-700 bg-blue-50/50 text-slate-900'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-sm font-semibold text-slate-900">
+                        {opt.label}
+                      </span>
+                      {isSelected && (
+                        <CheckCircle2
+                          className="h-4 w-4 text-blue-700 shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                      {opt.description}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 3-Column Core Diagnostic Strip */}
+        <div className="grid grid-cols-1 gap-6 pt-4 border-t border-slate-200 md:grid-cols-3">
+          {/* 1. Composio Managed Auth Check */}
+          <div className="space-y-1.5">
+            <h3 className="text-xs font-semibold text-slate-500">
+              Composio Managed Auth Directory
+            </h3>
+            <p
+              className={`text-sm font-bold ${
+                guide.composioStatus.status === 'managed_available'
+                  ? 'text-emerald-700'
+                  : guide.composioStatus.status === 'bring_your_own'
+                    ? 'text-blue-700'
+                    : 'text-amber-800'
+              }`}
+            >
+              {guide.composioStatus.status === 'managed_available'
+                ? `Managed OAuth available (${guide.composioStatus.toolkitSlug})`
+                : guide.composioStatus.status === 'bring_your_own'
+                  ? `Bring your own OAuth app (${guide.composioStatus.toolkitSlug})`
+                  : guide.composioStatus.status === 'unverified'
+                    ? 'Unverified (directory unreachable)'
+                    : 'Not listed in Composio OAuth directory'}
+            </p>
+            <p className="text-xs leading-relaxed text-slate-600">
+              {guide.composioStatus.note}
+            </p>
+            {guide.composioStatus.secondaryToolkits &&
+              guide.composioStatus.secondaryToolkits.length > 0 && (
+                <p className="text-xs text-slate-600">
+                  Related:{' '}
+                  {guide.composioStatus.secondaryToolkits.map((tk, idx) => {
+                    const href = getSafeHref(tk.docUrl);
+                    return (
+                      <span key={tk.slug}>
+                        {idx > 0 && ', '}
+                        {href ? (
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-mono text-blue-700 hover:underline"
+                          >
+                            {tk.slug}
+                          </a>
+                        ) : (
+                          <span className="font-mono">{tk.slug}</span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </p>
+              )}
+            <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500 pt-1">
+              <span className="font-mono tabular-nums">
+                Checked {formatShortDate(guide.composioStatus.checkedAt)}
+              </span>
+              {composioDirHref && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <a
+                    href={composioDirHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-700 hover:underline"
+                  >
+                    Directory
+                  </a>
+                </>
+              )}
+              {composioToolkitHref && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <a
+                    href={composioToolkitHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-700 hover:underline"
+                  >
+                    Toolkit docs
+                  </a>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* 2. Hands-on Setup vs External Approval Wait */}
+          <div className="space-y-2 md:border-l md:border-slate-200 md:pl-6">
+            <h3 className="text-xs font-semibold text-slate-500">
+              Effort vs. External Approval Wait
+            </h3>
+            <div>
+              <span className="text-xs font-semibold text-slate-700">
+                Hands-on setup:{' '}
+              </span>
+              <span className="font-mono text-xs font-semibold tabular-nums text-slate-900">
+                {guide.effortAndTimeline.handsOnRange}
+              </span>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                {guide.effortAndTimeline.handsOnBasis}
+              </p>
+            </div>
+            <div className="pt-1">
+              <span className="text-xs font-semibold text-slate-700">
+                External approval wait:{' '}
+              </span>
+              <span className="text-xs font-semibold text-slate-900">
+                {effectiveApprovalWait}
+              </span>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                {guide.effortAndTimeline.approvalWaitBasis}
+              </p>
+              <EvidenceLine evidence={guide.effortAndTimeline.approvalWaitEvidence} />
+            </div>
+          </div>
+
+          {/* 3. Explicit Developer OAuth vs Social Login Check */}
+          <div className="space-y-1.5 md:border-l md:border-slate-200 md:pl-6">
+            <h3 className="text-xs font-semibold text-slate-500">
+              Third-Party API OAuth Verification
+            </h3>
+            <div className="flex items-start gap-2">
+              {guide.socialLoginCheck.thirdPartyOAuthVerified ? (
+                <ShieldCheck
+                  className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+              ) : (
+                <ShieldAlert
+                  className="h-4 w-4 text-amber-800 shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+              )}
+              <p
+                className={`text-sm font-bold ${
+                  guide.socialLoginCheck.thirdPartyOAuthVerified
+                    ? 'text-emerald-700'
+                    : 'text-amber-800'
+                }`}
+              >
+                {guide.socialLoginCheck.thirdPartyOAuthVerified
+                  ? 'Third-party developer OAuth verified'
+                  : guide.socialLoginCheck.onlyConsumerSocialLoginDetected
+                    ? 'Only consumer social login detected — NOT developer OAuth'
+                    : 'Third-party OAuth registration unverified'}
+              </p>
+            </div>
+            <p className="text-xs leading-relaxed text-slate-600">
+              {guide.socialLoginCheck.summary}
+            </p>
+            <EvidenceLine evidence={guide.socialLoginCheck.evidence} />
+          </div>
+        </div>
+      </section>
+
+      {/* Main 2-Column Content Grid */}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
+        {/* Primary Column (8 cols) */}
+        <div className="lg:col-span-8 space-y-8">
+          {/* 01. Prerequisites & Who Needs to Act */}
+          <section className="rounded-xl border border-slate-200 bg-white p-7 space-y-4">
+            <h2 className="text-lg font-bold text-slate-900">
+              01. Prerequisites &amp; Who Needs to Act
+            </h2>
+            <div className="divide-y divide-slate-100">
+              {guide.prerequisites.map((pre, idx) => (
+                <div key={idx} className="py-3.5 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500 mb-1">
+                    <span className="font-semibold text-slate-900">
+                      Owner: {formatActorRole(pre.actor)}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{pre.required ? 'Required' : 'Conditional'}</span>
+                  </div>
+                  <p className="text-sm leading-relaxed text-slate-800">
+                    {pre.text}
+                  </p>
+                  <EvidenceLine evidence={pre.evidence} />
+                </div>
+              ))}
+
+              {activeScenario?.additionalPrerequisites?.map((extra, idx) => (
+                <div key={`extra-${idx}`} className="py-3.5 last:pb-0">
+                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-blue-700 mb-1">
+                    <span className="font-semibold">
+                      Added by selected scenario
+                    </span>
+                  </div>
+                  <p className="text-sm leading-relaxed text-slate-800">
+                    {extra}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* 02. Ordered Setup Steps */}
+          <section className="rounded-xl border border-slate-200 bg-white p-7 space-y-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-lg font-bold text-slate-900">
+                02. Ordered Setup Steps
+              </h2>
+              <span className="text-xs text-slate-500">
+                Documented vs. Tested (Observed) kept strictly separate
+              </span>
+            </div>
+
+            {guide.steps.length === 0 ? (
+              <p className="text-sm text-slate-600">
+                No verified self-serve OAuth registration steps could be confirmed from official sources. See Missing Facts and Agent Handoff for next steps.
+              </p>
+            ) : (
+              <ol className="divide-y divide-slate-200">
+                {guide.steps.map((step) => {
+                  const directHref = getSafeHref(step.directUrl);
+                  return (
+                    <li
+                      key={step.stepNumber}
+                      className="py-5 first:pt-0 last:pb-0 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h3 className="text-base font-bold text-slate-900">
+                          <span className="font-mono tabular-nums text-slate-400 mr-2">
+                            {String(step.stepNumber).padStart(2, '0')}.
+                          </span>
+                          {step.title}
+                        </h3>
+                        <div className="flex items-center gap-x-2 text-xs text-slate-500">
+                          <span className="font-medium text-slate-700">
+                            {formatActorRole(step.actor)}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span
+                            className={
+                              step.verificationMethod === 'tested'
+                                ? 'font-semibold text-emerald-700'
+                                : step.verificationMethod === 'documented'
+                                  ? 'text-slate-600'
+                                  : 'font-medium text-amber-800'
+                            }
+                          >
+                            {formatVerificationMethod(step.verificationMethod)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <p className="text-sm leading-relaxed text-slate-700">
+                        {step.instruction}
+                      </p>
+
+                      {directHref && (
+                        <div>
+                          <a
+                            href={directHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800 hover:underline"
+                          >
+                            <span>{step.directUrlLabel || directHref}</span>
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        </div>
+                      )}
+
+                      <div className="rounded-md bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
+                        <span className="font-semibold text-slate-900">
+                          Done when:{' '}
+                        </span>
+                        {step.completionSignal}
+                      </div>
+
+                      <EvidenceLine evidence={step.evidence} />
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </section>
+
+          {/* 03. Likely Blockers & Next Practical Action */}
+          <section className="rounded-xl border border-slate-200 bg-white p-7 space-y-4">
+            <h2 className="text-lg font-bold text-slate-900">
+              03. Likely Blockers &amp; Next Practical Action
+            </h2>
+            {guide.blockers.length === 0 ? (
+              <p className="text-sm text-slate-600">
+                No specific blockers documented on fetched pages.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-200">
+                {guide.blockers.map((blocker, idx) => (
+                  <div key={idx} className="py-4 first:pt-0 last:pb-0 space-y-1.5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h3 className="text-sm font-bold text-slate-900">
+                        {blocker.title}
+                      </h3>
+                      <span className="text-xs font-medium text-slate-500">
+                        Owner: {formatActorRole(blocker.actor)}
+                      </span>
+                    </div>
+                    <p className="text-sm leading-relaxed text-slate-600">
+                      {blocker.description}
+                    </p>
+                    <p className="text-sm text-slate-900 pt-1">
+                      <span className="font-semibold">Next practical action: </span>
+                      {blocker.nextAction}
+                    </p>
+                    <EvidenceLine evidence={blocker.evidence} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* 04. Missing & Unverified Facts */}
+          <section className="rounded-xl border border-slate-200 bg-white p-7 space-y-4">
+            <h2 className="text-lg font-bold text-slate-900">
+              04. Missing or Unverified Facts
+            </h2>
+            {guide.missingFacts.length === 0 ? (
+              <p className="text-sm text-slate-600">
+                All core setup questions were verified in the fetched official documentation.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-200">
+                {guide.missingFacts.map((item, idx) => {
+                  const resolveHref = getSafeHref(item.resolveUrl);
+                  return (
+                    <div key={idx} className="py-4 first:pt-0 last:pb-0 space-y-1">
+                      <h3 className="text-sm font-bold text-amber-900">
+                        {item.fact}
+                      </h3>
+                      <p className="text-xs leading-relaxed text-slate-600">
+                        <span className="font-semibold text-slate-700">
+                          Why it matters:{' '}
+                        </span>
+                        {item.whyItMatters}
+                      </p>
+                      <p className="text-xs leading-relaxed text-slate-700">
+                        <span className="font-semibold text-slate-900">
+                          Where to resolve:{' '}
+                        </span>
+                        {item.whereToResolve}
+                      </p>
+                      {resolveHref && (
+                        <a
+                          href={resolveHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 pt-1 font-mono text-xs text-blue-700 hover:underline break-all"
+                        >
+                          <span>{resolveHref}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Side Column (4 cols): Agent Handoff + Sources Ledger + QA Notes */}
+        <aside className="lg:col-span-4 space-y-6">
+          {/* Agent Preparation vs Developer Takeover */}
+          <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Agent Preparation vs. Takeover
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Tested (Observed) ·{' '}
+                <span className="font-mono tabular-nums">
+                  {formatShortDate(guide.agentProbe.checkedAt)}
+                </span>
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold text-slate-700">
+                Prepared by research agent
+              </h3>
+              <ul className="space-y-1.5 text-xs leading-relaxed text-slate-600 list-disc pl-4">
+                {guide.agentProbe.agentPreparedItems.map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-900">
+                  Live Entry-Point Probe
+                </span>
+                {guide.agentProbe.httpStatus && (
+                  <span className="font-mono font-semibold tabular-nums text-slate-700">
+                    HTTP {guide.agentProbe.httpStatus}
+                  </span>
+                )}
+              </div>
+
+              {probeUrlHref && (
+                <a
+                  href={probeUrlHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block font-mono text-blue-700 hover:underline break-all"
+                >
+                  {probeUrlHref}
+                </a>
+              )}
+
+              {guide.agentProbe.redirectTarget && (
+                <div className="text-slate-600 break-all">
+                  <span className="font-semibold text-slate-800">Redirected to: </span>
+                  <span className="font-mono">{guide.agentProbe.redirectTarget}</span>
+                </div>
+              )}
+
+              {guide.agentProbe.observedFields.length > 0 && (
+                <div className="text-slate-700">
+                  <span className="font-semibold text-slate-900">
+                    Observed form fields:{' '}
+                  </span>
+                  {guide.agentProbe.observedFields.join(', ')}
+                </div>
+              )}
+
+              <p className="text-slate-700 leading-relaxed">
+                <span className="font-semibold text-slate-900">Point reached: </span>
+                {guide.agentProbe.stoppedReason}
+              </p>
+            </div>
+
+            <div className="pt-1 space-y-1">
+              <h3 className="text-xs font-semibold text-slate-900">
+                Where you must take over
+              </h3>
+              <p className="text-xs leading-relaxed text-slate-700">
+                {guide.agentProbe.developerNextAction}
+              </p>
+            </div>
+          </section>
+
+          {/* Official Sources Checked & Live Re-Verification */}
+          <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-base font-bold text-slate-900">
+                Official Sources Checked
+              </h2>
+              <span className="font-mono text-xs tabular-nums text-slate-500">
+                {guide.sourcesChecked.length} URLs
+              </span>
+            </div>
+
+            <ul className="divide-y divide-slate-100 text-xs">
+              {guide.sourcesChecked.map((src, idx) => {
+                const href = getSafeHref(src.url);
+                const liveMatch = verifyReport?.results.find(
+                  (r) => r.url === src.url
+                );
+                const activeStatus = liveMatch?.liveStatus || src.status;
+                const activeCode = liveMatch?.httpStatus ?? src.httpStatus;
+
+                const statusLabel =
+                  activeStatus === 'fetched'
+                    ? `Fetched${activeCode ? ` (${activeCode})` : ''}`
+                    : activeStatus === 'redirected_to_login'
+                      ? `Login wall${activeCode ? ` (${activeCode})` : ''}`
+                      : activeStatus === 'simulated_unavailable'
+                        ? 'Simulated 503'
+                        : `Failed${activeCode ? ` (${activeCode})` : ''}`;
+
+                const statusColor =
+                  activeStatus === 'fetched'
+                    ? 'text-emerald-700'
+                    : activeStatus === 'redirected_to_login'
+                      ? 'text-blue-700'
+                      : 'text-red-700';
+
+                return (
+                  <li key={`${src.url}-${idx}`} className="py-3 first:pt-0 last:pb-0 space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      {href ? (
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-medium text-blue-700 hover:underline leading-snug break-words"
+                        >
+                          {src.title || src.url}
+                        </a>
+                      ) : (
+                        <span className="font-medium text-slate-800">
+                          {src.title || src.url}
+                        </span>
+                      )}
+                      <span
+                        className={`font-mono font-semibold whitespace-nowrap shrink-0 tabular-nums ${statusColor}`}
+                      >
+                        {statusLabel}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-400 break-all">
+                      {src.url}
+                    </div>
+                    {(liveMatch?.errorReason || src.errorReason) && (
+                      <div className="text-[11px] text-red-700">
+                        {liveMatch?.errorReason || src.errorReason}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Live Re-Verify Action */}
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <div>
+                <label
+                  htmlFor="verify-sim-host"
+                  className="block text-[11px] font-medium text-slate-500 mb-1"
+                >
+                  Optional QA filter: simulate unavailable host on re-check
+                </label>
+                <input
+                  id="verify-sim-host"
+                  type="text"
+                  value={simHostOnVerify}
+                  onChange={(e) => setSimHostOnVerify(e.target.value)}
+                  placeholder="Leave blank for normal live check"
+                  className="w-full rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-700 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="button"
+                disabled={verifying}
+                onClick={() => void handleReverifySources()}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+              >
+                {verifying ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    <span>Re-verifying live URLs...</span>
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Re-verify Official Sources Live</span>
+                  </>
+                )}
+              </button>
+
+              {verifyReport && (
+                <p className="text-[11px] font-mono text-slate-500">
+                  Live re-checked at {verifyReport.checkedAt.slice(0, 19).replace('T', ' ')} UTC
+                </p>
+              )}
+              {verifyError && (
+                <p className="text-xs text-red-700">{verifyError}</p>
+              )}
+            </div>
+          </section>
+
+          {/* QA Verification Audit Notes (Ready Guides) */}
+          {guide.qaVerificationNotes && guide.qaVerificationNotes.length > 0 && (
+            <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-3">
+              <h2 className="text-base font-bold text-slate-900">
+                QA Claim Audit
+              </h2>
+              <ul className="divide-y divide-slate-100 text-xs">
+                {guide.qaVerificationNotes.map((note, idx) => {
+                  const href = getSafeHref(note.sourceUrl);
+                  const tone =
+                    note.status === 'confirmed'
+                      ? 'text-emerald-700'
+                      : note.status === 'corrected'
+                        ? 'text-blue-700'
+                        : 'text-amber-800';
+                  return (
+                    <li key={idx} className="py-3 first:pt-0 last:pb-0 space-y-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className={`font-semibold capitalize ${tone}`}>
+                          {note.status.replace(/_/g, ' ')}
+                        </span>
+                        <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                          {note.dateChecked}
+                        </span>
+                      </div>
+                      <p className="font-medium text-slate-800">{note.claim}</p>
+                      <p className="text-slate-600 leading-relaxed">{note.note}</p>
+                      {href && (
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-mono text-[11px] text-blue-700 hover:underline break-all"
+                        >
+                          <span>Verified source</span>
+                          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        </a>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+        </aside>
+      </div>
+    </main>
+  );
+}

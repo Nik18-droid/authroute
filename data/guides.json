@@ -1,0 +1,1934 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-06T07:45:18.909Z",
+  "guides": [
+    {
+      "id": "github",
+      "kind": "ready",
+      "providerName": "GitHub",
+      "providerDomain": "github.com",
+      "providerWebsite": "https://github.com",
+      "summary": "Decide between Composio-managed GitHub OAuth, a GitHub App (recommended by GitHub for fine-grained repository access and short-lived tokens), or a custom GitHub OAuth App.",
+      "createdAt": "2026-12-05T23:27:00.000Z",
+      "updatedAt": "2026-12-05T23:27:00.000Z",
+      "recommendedRoute": "composio_managed",
+      "routeLabel": "Composio-managed OAuth (or GitHub App for fine-grained repo access)",
+      "immediateNextAction": "Start with Composio-managed GitHub OAuth (slug: GITHUB) to ship today with zero app registration, unless your agent needs per-repository permissions, org-level installs, or your own brand on GitHub’s consent screen—in which case register a GitHub App.",
+      "routeReasoning": "GitHub is listed under \"Composio-managed OAuth available\" (GITHUB) on Composio’s managed-auth directory. For custom integrations, GitHub’s own official docs recommend GitHub Apps over OAuth Apps whenever you need fine-grained permissions, repository-level scoping, or expiring tokens.",
+      "composioStatus": {
+        "status": "managed_available",
+        "toolkitName": "GitHub",
+        "toolkitSlug": "GITHUB",
+        "toolkitDocUrl": "https://docs.composio.dev/toolkits/github",
+        "directoryUrl": "https://docs.composio.dev/toolkits/managed-auth",
+        "checkedAt": "2026-12-05T23:27:00.000Z",
+        "note": "Listed under \"Composio-managed OAuth available\" as GitHub (GITHUB). Works in production immediately; register your own GitHub App or OAuth App if you outgrow shared rate limits, require custom consent branding, or need per-repo installation scoping."
+      },
+      "socialLoginCheck": {
+        "thirdPartyOAuthVerified": true,
+        "onlyConsumerSocialLoginDetected": false,
+        "summary": "Verified: GitHub provides full third-party developer registration for both GitHub Apps and GitHub OAuth Apps with documented API scopes, token exchange, and organization approval controls.",
+        "evidence": {
+          "sourceUrl": "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/differences-between-github-apps-and-oauth-apps",
+          "sourceTitle": "Differences between GitHub Apps and OAuth apps — GitHub Docs",
+          "dateChecked": "2026-12-05",
+          "verificationMethod": "documented",
+          "excerpt": "GitHub documents both GitHub Apps (fine-grained permissions, selectable repositories, short-lived tokens) and OAuth apps (broad scopes acting strictly on behalf of the authorizing user)."
+        }
+      },
+      "followUpQuestion": {
+        "question": "Does your agent need per-repository access control, org-level installs, or custom branding?",
+        "context": "Your answer changes whether you can launch immediately on Composio-managed OAuth, or whether you should register a GitHub App instead of a legacy OAuth App.",
+        "defaultOptionId": "standard-user-agent",
+        "options": [
+          {
+            "id": "standard-user-agent",
+            "label": "No — standard user-authorized repo/issue actions",
+            "description": "Users connect their GitHub account and the agent acts with standard permissions using Composio’s shared OAuth app.",
+            "recommendedRoute": "composio_managed",
+            "routeLabel": "Composio-managed OAuth",
+            "immediateNextAction": "Enable the GITHUB toolkit in Composio with managed OAuth and send users through a Connect Link today.",
+            "routeReasoning": "Zero registration or review delay. Composio handles token storage and refresh out of the box; migrate to your own app only if you hit shared rate limits or need custom consent branding.",
+            "additionalPrerequisites": [],
+            "approvalWaitOverride": "No external review required — ready immediately."
+          },
+          {
+            "id": "fine-grained-repo",
+            "label": "Yes — per-repo permissions, org install, or short-lived tokens",
+            "description": "Enterprise customers want to grant access to specific repositories only (not every repo the user can access).",
+            "recommendedRoute": "provider_alternative",
+            "routeLabel": "Register a GitHub App (instead of an OAuth App)",
+            "immediateNextAction": "Register a GitHub App at https://github.com/settings/apps/new with minimal fine-grained repository permissions and a Callback URL.",
+            "routeReasoning": "GitHub OAuth Apps grant broad scopes (such as `repo`, covering all private repositories a user can access) and never expire tokens by default. A GitHub App scopes access to specific chosen repositories, supports short-lived expiring tokens, and works independently of a single user leaving the org.",
+            "additionalPrerequisites": [
+              "Customer GitHub Organization owner must approve the GitHub App installation if org restrictions are enabled."
+            ],
+            "approvalWaitOverride": "No GitHub review required for direct installs (only needed if publishing a public listing on GitHub Marketplace)."
+          },
+          {
+            "id": "custom-oauth-branding",
+            "label": "Custom branding only (simple OAuth 2.0 user flow)",
+            "description": "You want your own app name/logo on the authorization screen and simple user-scoped OAuth tokens.",
+            "recommendedRoute": "register_own_app",
+            "routeLabel": "Register your own GitHub OAuth App",
+            "immediateNextAction": "Create an OAuth App at https://github.com/settings/applications/new and add its Client ID and Client Secret to your Composio custom auth config.",
+            "routeReasoning": "Fastest custom-branded route when repository-level restriction is not required, though GitHub itself recommends evaluating a GitHub App first for production security.",
+            "additionalPrerequisites": [
+              "Customer GitHub Organization admins may still need to approve third-party OAuth app access per org policy."
+            ],
+            "approvalWaitOverride": "No GitHub platform review required for OAuth App creation; org-level admin approval depends on each customer."
+          }
+        ]
+      },
+      "prerequisites": [
+        {
+          "text": "GitHub account (or Organization owner role if registering under a company org) to create a GitHub App or OAuth App.",
+          "actor": "developer",
+          "required": true,
+          "evidence": {
+            "sourceUrl": "https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app",
+            "sourceTitle": "Registering a GitHub App — GitHub Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "text": "Production callback URL (e.g., Composio callback URL or your backend OAuth redirect URI) and public homepage URL.",
+          "actor": "developer",
+          "required": true,
+          "evidence": {
+            "sourceUrl": "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app",
+            "sourceTitle": "Creating an OAuth app — GitHub Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "text": "Customer GitHub Organization owner approval when the target org enables Third-Party OAuth App restrictions or GitHub App install requests.",
+          "actor": "workspace_admin",
+          "required": false,
+          "evidence": {
+            "sourceUrl": "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/differences-between-github-apps-and-oauth-apps",
+            "sourceTitle": "Differences between GitHub Apps and OAuth apps — GitHub Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "stepNumber": 1,
+          "title": "Choose between Composio-managed OAuth, GitHub App, or OAuth App",
+          "instruction": "Check whether Composio’s managed GITHUB toolkit satisfies your scopes and consent branding. If registering your own app for customer repositories, choose a GitHub App over an OAuth App to get per-repository scoping and expiring tokens.",
+          "actor": "developer",
+          "directUrl": "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/differences-between-github-apps-and-oauth-apps",
+          "directUrlLabel": "GitHub Apps vs OAuth Apps Docs",
+          "completionSignal": "Written decision confirming either Composio-managed GITHUB, custom GitHub App, or custom OAuth App.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/differences-between-github-apps-and-oauth-apps",
+            "sourceTitle": "Differences between GitHub Apps and OAuth apps — GitHub Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "stepNumber": 2,
+          "title": "Open the GitHub registration screen (sign-in required)",
+          "instruction": "Sign in to GitHub and open the new GitHub App form (or OAuth App form under Settings → Developer settings). The research agent probed both endpoints and hit GitHub’s login redirect, so developer authentication is required here.",
+          "actor": "developer",
+          "directUrl": "https://github.com/settings/apps/new",
+          "directUrlLabel": "Register New GitHub App",
+          "completionSignal": "You are signed into GitHub and viewing the \"Register new GitHub App\" (or \"Register a new OAuth application\") form.",
+          "verificationMethod": "tested",
+          "evidence": {
+            "sourceUrl": "https://github.com/settings/apps/new",
+            "sourceTitle": "GitHub App Registration Entry Point (Live Probe)",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "tested",
+            "excerpt": "Live HTTP probe returned 302 redirecting to https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fsettings%2Fapps%2Fnew."
+          }
+        },
+        {
+          "stepNumber": 3,
+          "title": "Configure app identity, callback URL, and minimal permissions",
+          "instruction": "Enter App Name, Homepage URL, and Callback URL (from Composio custom auth config or your app). For a GitHub App, select only the exact fine-grained Repository and Account permissions your agent needs and decide whether the app is public (\"Any account\") or restricted to your own org.",
+          "actor": "developer",
+          "directUrl": "https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app",
+          "directUrlLabel": "GitHub App Registration Guide",
+          "completionSignal": "App is saved and GitHub displays the generated Client ID (plus App ID for GitHub Apps).",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app",
+            "sourceTitle": "Registering a GitHub App — GitHub Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "stepNumber": 4,
+          "title": "Generate credentials and store secrets server-side",
+          "instruction": "Generate a Client Secret (and a Private Key `.pem` file if using GitHub App installation tokens). Store them strictly in Composio’s custom auth config or server-side secret manager—never in client code or Git.",
+          "actor": "developer",
+          "directUrl": "https://docs.composio.dev/toolkits/github",
+          "directUrlLabel": "Composio GitHub Toolkit Docs",
+          "completionSignal": "Test OAuth handshake completes against a sandbox repository and returns an authorized token.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://docs.composio.dev/toolkits/github",
+            "sourceTitle": "Composio Toolkit Docs: GitHub (GITHUB)",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "stepNumber": 5,
+          "title": "Coordinate customer organization approval (enterprise orgs)",
+          "instruction": "When a customer’s GitHub Organization restricts third-party apps, the user submits an access/install request and their Organization Owner approves it before the agent can access private org repos.",
+          "actor": "workspace_admin",
+          "directUrl": "https://docs.github.com/en/apps/creating-github-apps/about-creating-github-apps/about-creating-github-apps",
+          "directUrlLabel": "About GitHub Apps",
+          "completionSignal": "Customer org shows the app under Installed GitHub Apps (or Approved OAuth Apps) and private repo calls succeed.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://docs.github.com/en/apps/creating-github-apps/about-creating-github-apps/about-creating-github-apps",
+            "sourceTitle": "About creating GitHub Apps — GitHub Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        }
+      ],
+      "agentProbe": {
+        "entryPointUrl": "https://github.com/settings/apps/new",
+        "status": "stopped_at_signin",
+        "httpStatus": 302,
+        "redirectTarget": "https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fsettings%2Fapps%2Fnew",
+        "observedFields": [],
+        "agentPreparedItems": [
+          "Verified GitHub is listed under Composio-managed OAuth available (slug: GITHUB).",
+          "Verified official GitHub documentation comparing GitHub Apps vs OAuth Apps.",
+          "Confirmed both direct registration URLs (/settings/apps/new and /settings/applications/new) resolve to GitHub login walls.",
+          "Prepared the permission & credential checklist for developer takeover."
+        ],
+        "stoppedReason": "Live HTTP probe of https://github.com/settings/apps/new (and /settings/applications/new) returned HTTP 302 redirecting to GitHub sign-in. Account ownership is required to open the form.",
+        "developerNextAction": "Sign in to GitHub under your company organization account, open https://github.com/settings/apps/new, and create the app with your callback URL.",
+        "checkedAt": "2026-12-05T23:27:00.000Z"
+      },
+      "effortAndTimeline": {
+        "handsOnRange": "15–45 minutes",
+        "handsOnBasis": "~10 min with Composio-managed GITHUB; 30–45 min to register a GitHub App, configure fine-grained permissions, and verify the callback handshake.",
+        "approvalWaitStatus": "no_review_required",
+        "approvalWaitText": "No GitHub review required for direct installs (Marketplace listing timeline unverified)",
+        "approvalWaitBasis": "GitHub allows developers to register and distribute GitHub Apps and OAuth Apps directly via OAuth/install links without waiting for GitHub platform review. Only optional GitHub Marketplace listing requires review (timeline unverified in fetched docs).",
+        "approvalWaitEvidence": {
+          "sourceUrl": "https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app",
+          "sourceTitle": "Registering a GitHub App — GitHub Docs",
+          "dateChecked": "2026-12-05",
+          "verificationMethod": "documented"
+        }
+      },
+      "blockers": [
+        {
+          "title": "Enterprise orgs reject broad `repo` OAuth App scope",
+          "description": "Classic GitHub OAuth Apps require the all-or-nothing `repo` scope for private repositories, which security teams routinely block.",
+          "actor": "workspace_admin",
+          "nextAction": "Switch to a GitHub App so customer org admins can grant access to specific repositories with read-only or narrow write permissions.",
+          "evidence": {
+            "sourceUrl": "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/differences-between-github-apps-and-oauth-apps",
+            "sourceTitle": "Differences between GitHub Apps and OAuth apps — GitHub Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "title": "Shared rate limits on Composio-managed OAuth at high scale",
+          "description": "Composio-managed OAuth shares the OAuth app across Composio customers, which can hit provider rate limits as traffic grows.",
+          "actor": "developer",
+          "nextAction": "Launch with Composio-managed GITHUB for early validation, then swap in your own GitHub App credentials in Composio custom auth config when scaling.",
+          "evidence": {
+            "sourceUrl": "https://docs.composio.dev/docs/authentication/custom-app-vs-managed-app",
+            "sourceTitle": "Managed vs custom auth — Composio Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        }
+      ],
+      "missingFacts": [
+        {
+          "fact": "GitHub Marketplace public listing review turnaround time",
+          "whyItMatters": "Only needed if you plan to list your app publicly in GitHub Marketplace for discovery (not needed for direct customer installs).",
+          "whereToResolve": "Check GitHub Marketplace listing requirements documentation after your app is built.",
+          "resolveUrl": "https://docs.github.com/en/apps/github-marketplace/creating-apps-for-github-marketplace/requirements-for-listing-an-app"
+        }
+      ],
+      "sourceWarnings": [],
+      "sourcesChecked": [
+        {
+          "url": "https://docs.composio.dev/toolkits/managed-auth",
+          "finalUrl": "https://docs.composio.dev/toolkits/managed-auth.md",
+          "title": "Composio Managed OAuth Apps Directory",
+          "category": "composio_directory",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "GitHub (GITHUB) verified under Composio-managed OAuth available."
+        },
+        {
+          "url": "https://docs.composio.dev/toolkits/github",
+          "finalUrl": "https://docs.composio.dev/toolkits/github.md",
+          "title": "Composio Toolkit Docs: GitHub (GITHUB)",
+          "category": "composio_directory",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Composio-managed OAuth available: Yes. Slug: GITHUB."
+        },
+        {
+          "url": "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/differences-between-github-apps-and-oauth-apps",
+          "title": "Differences between GitHub Apps and OAuth apps — GitHub Docs",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Comparison of GitHub Apps (fine-grained, selectable repos, expiring tokens) vs OAuth apps."
+        },
+        {
+          "url": "https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app",
+          "title": "Registering a GitHub App — GitHub Docs",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Official steps to register a GitHub App under a personal or organization account."
+        },
+        {
+          "url": "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app",
+          "title": "Creating an OAuth app — GitHub Docs",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Official steps to register a GitHub OAuth app."
+        },
+        {
+          "url": "https://github.com/settings/apps/new",
+          "title": "GitHub App Registration Entry Point",
+          "category": "registration_portal",
+          "status": "redirected_to_login",
+          "httpStatus": 302,
+          "redirectTarget": "https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fsettings%2Fapps%2Fnew",
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "HTTP 302 redirect to GitHub login wall."
+        }
+      ],
+      "qaVerificationNotes": [
+        {
+          "claim": "GitHub is available under Composio-managed OAuth (GITHUB)",
+          "sourceUrl": "https://docs.composio.dev/toolkits/managed-auth",
+          "dateChecked": "2026-12-05",
+          "status": "confirmed",
+          "note": "Verified live in managed-auth.md table under \"Composio-managed OAuth available (139)\"."
+        },
+        {
+          "claim": "Official URL for GitHub Apps vs OAuth Apps comparison",
+          "sourceUrl": "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/differences-between-github-apps-and-oauth-apps",
+          "dateChecked": "2026-12-05",
+          "status": "corrected",
+          "note": "Legacy path /apps/creating-github-apps/.../deciding-between-a-github-app-and-a-github-oauth-app returned HTTP 404; updated to verified HTTP 200 path under /apps/oauth-apps/building-oauth-apps/differences-between-github-apps-and-oauth-apps."
+        },
+        {
+          "claim": "Registration entry point requires GitHub sign-in",
+          "sourceUrl": "https://github.com/settings/apps/new",
+          "dateChecked": "2026-12-05",
+          "status": "confirmed",
+          "note": "Observed HTTP 302 redirect to https://github.com/login?return_to=... during live probe."
+        }
+      ]
+    },
+    {
+      "id": "slack",
+      "kind": "ready",
+      "providerName": "Slack",
+      "providerDomain": "slack.com",
+      "providerWebsite": "https://slack.com",
+      "summary": "Distinguish Composio-managed Slack vs Slackbot, internal single-workspace install, unlisted customer pilot (OAuth v2), and listed commercial Slack Marketplace distribution.",
+      "createdAt": "2026-12-05T23:27:00.000Z",
+      "updatedAt": "2026-12-05T23:27:00.000Z",
+      "recommendedRoute": "composio_managed",
+      "routeLabel": "Composio-managed OAuth (SLACK or SLACKBOT)",
+      "immediateNextAction": "Pick Composio’s SLACK toolkit (user-token workspace actions) or SLACKBOT toolkit (bot posting + workspace read) to connect today—unless you need custom bot branding, custom slash commands/events, or a Slack Marketplace listing.",
+      "routeReasoning": "Composio provides TWO production-ready managed Slack OAuth apps—SLACK (174 tools, acts as user) and SLACKBOT (108 tools, acts as bot with read access). Register your own Slack app only when you need custom app branding/identity, dedicated rate limits, custom triggers, or Slack Marketplace distribution.",
+      "composioStatus": {
+        "status": "managed_available",
+        "toolkitName": "Slack",
+        "toolkitSlug": "SLACK",
+        "toolkitDocUrl": "https://docs.composio.dev/toolkits/slack",
+        "secondaryToolkits": [
+          {
+            "name": "Slackbot",
+            "slug": "SLACKBOT",
+            "docUrl": "https://docs.composio.dev/toolkits/slackbot",
+            "managed": true
+          }
+        ],
+        "directoryUrl": "https://docs.composio.dev/toolkits/managed-auth",
+        "checkedAt": "2026-12-05T23:27:00.000Z",
+        "note": "Both Slack (SLACK, 174 tools, user-scoped) and Slackbot (SLACKBOT, 108 tools, bot identity) are listed under \"Composio-managed OAuth available\". Composio notes the two managed apps have different rate limits and trigger capabilities."
+      },
+      "socialLoginCheck": {
+        "thirdPartyOAuthVerified": true,
+        "onlyConsumerSocialLoginDetected": false,
+        "summary": "Verified: Slack supports full third-party developer app registration and OAuth 2.0 v2 installation across external customer workspaces (separate from \"Sign in with Slack\").",
+        "evidence": {
+          "sourceUrl": "https://docs.slack.dev/authentication/installing-with-oauth",
+          "sourceTitle": "Installing via OAuth authorization code flow — Slack Developer Docs",
+          "dateChecked": "2026-12-05",
+          "verificationMethod": "documented",
+          "excerpt": "Slack apps are installed with a v2 OAuth 2.0 flow allowing a user in any Slack workspace to install your app and grant specific bot/user scopes."
+        }
+      },
+      "followUpQuestion": {
+        "question": "Will customers install this in their own Slack workspaces, and do you need your own branded Slack app?",
+        "context": "Slack separates apps into Undistributed (single workspace), Unlisted Distributed (customer pilot via OAuth v2), and Listed Distributed (Slack Marketplace review).",
+        "defaultOptionId": "composio-managed",
+        "options": [
+          {
+            "id": "composio-managed",
+            "label": "Use Composio-managed Slack / Slackbot",
+            "description": "Fastest path for AI agents: users connect their workspace via Composio’s managed OAuth app (no Slack app creation required).",
+            "recommendedRoute": "composio_managed",
+            "routeLabel": "Composio-managed OAuth (SLACK or SLACKBOT)",
+            "immediateNextAction": "Choose SLACK (user actions) or SLACKBOT (bot messaging & triggers) in Composio and test a workspace connection immediately.",
+            "routeReasoning": "Avoids building OAuth v2 distribution and Slack Marketplace submission while supporting multi-workspace installs out of the box.",
+            "additionalPrerequisites": [],
+            "approvalWaitOverride": "No Slack platform review required — ready today (customer workspace admins may still approve app installs)."
+          },
+          {
+            "id": "internal-workspace",
+            "label": "Internal use in one Slack workspace only",
+            "description": "Build an undistributed Slack app tied to a single company workspace.",
+            "recommendedRoute": "register_own_app",
+            "routeLabel": "Register an Undistributed Slack App (internal workspace)",
+            "immediateNextAction": "Create an app at https://api.slack.com/apps, add required Bot/User scopes, and click \"Install App to Workspace\".",
+            "routeReasoning": "Per Slack’s Distribution docs, an undistributed app resides in one workspace and issues an immediate access token without enabling public distribution or OAuth v2 multi-workspace flows.",
+            "additionalPrerequisites": [
+              "Internal Slack Workspace Admin must approve the app if workspace app approval is enabled."
+            ],
+            "approvalWaitOverride": "No Slack review required. Ready as soon as your internal workspace admin approves."
+          },
+          {
+            "id": "customer-pilot",
+            "label": "Customer pilot in external workspaces (unlisted)",
+            "description": "Branded Slack app installed by pilot customers via a direct \"Add to Slack\" OAuth v2 link without public Marketplace listing.",
+            "recommendedRoute": "register_own_app",
+            "routeLabel": "Register an Unlisted Distributed Slack App (OAuth v2)",
+            "immediateNextAction": "Create a Slack app at https://api.slack.com/apps, configure OAuth v2 Redirect URLs, remove hardcoded tokens, and enable Public Distribution (without submitting to Slack Marketplace).",
+            "routeReasoning": "Slack supports unlisted distributed apps: you can distribute via OAuth v2 to external customer workspaces immediately without passing Slack Marketplace review, though customers see an unreviewed/external app notice and workspace admins must approve.",
+            "additionalPrerequisites": [
+              "HTTPS Redirect URL configured under OAuth & Permissions.",
+              "Each customer’s Slack Workspace Admin may need to approve installing an unlisted app."
+            ],
+            "approvalWaitOverride": "No Slack Marketplace review required for unlisted pilots; per-customer Workspace Admin approval still applies."
+          },
+          {
+            "id": "commercial-marketplace",
+            "label": "Commercial distribution via Slack Marketplace",
+            "description": "Publicly listed, reviewed Slack app discoverable in the Slack Marketplace with full trust signals.",
+            "recommendedRoute": "register_own_app",
+            "routeLabel": "Register a Listed Distributed Slack App + Marketplace Review",
+            "immediateNextAction": "Build and test your OAuth v2 app across multiple workspaces, complete Slack’s security/UX checklist, and submit for Slack Marketplace review.",
+            "routeReasoning": "Commercial distribution through the Slack Marketplace removes external-app friction and increases enterprise trust, but adds formal Slack App Review work.",
+            "additionalPrerequisites": [
+              "Published privacy policy, support page, and complete OAuth v2 multi-workspace installation flow.",
+              "Formal Slack Marketplace reviewer approval before public listing."
+            ],
+            "approvalWaitOverride": "Timeline unverified (Slack review takes multiple rounds depending on feedback; verify current SLA in Slack Marketplace submission portal)."
+          }
+        ]
+      },
+      "prerequisites": [
+        {
+          "text": "A Slack workspace where you have permission to create and test a Slack app (or a free Slack developer sandbox workspace).",
+          "actor": "developer",
+          "required": true,
+          "evidence": {
+            "sourceUrl": "https://docs.slack.dev/app-management/distribution",
+            "sourceTitle": "App lifecycle & distribution — Slack Developer Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "text": "Customer Workspace Admin approval when enterprise workspaces enforce Approved Apps policies.",
+          "actor": "workspace_admin",
+          "required": true,
+          "evidence": {
+            "sourceUrl": "https://docs.slack.dev/authentication/installing-with-oauth",
+            "sourceTitle": "Installing via OAuth authorization code flow — Slack Developer Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "text": "Slack Marketplace reviewer sign-off ONLY if pursuing commercial listed distribution (not required for Composio-managed, internal, or unlisted pilots).",
+          "actor": "provider_reviewer",
+          "required": false,
+          "evidence": {
+            "sourceUrl": "https://docs.slack.dev/slack-marketplace",
+            "sourceTitle": "Slack Marketplace — Slack Developer Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "stepNumber": 1,
+          "title": "Decide between Composio-managed (SLACK vs SLACKBOT) and custom Slack app",
+          "instruction": "Verify whether Composio’s SLACK (user-token workspace actions) or SLACKBOT (bot posting + workspace reads) covers your agent’s tools and branding needs before building a custom Slack app.",
+          "actor": "developer",
+          "directUrl": "https://docs.composio.dev/toolkits/slack",
+          "directUrlLabel": "Composio Slack Toolkit Docs",
+          "completionSignal": "Confirmed either SLACK/SLACKBOT managed route or custom Slack app distribution tier (undistributed, unlisted, or listed).",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://docs.composio.dev/toolkits/slack",
+            "sourceTitle": "Composio Toolkit Docs: Slack (SLACK)",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "stepNumber": 2,
+          "title": "Open Slack App Management dashboard and sign in",
+          "instruction": "Navigate to https://api.slack.com/apps?new_app=1. The agent probed this endpoint and received HTTP 200 on the public landing page, which gates app creation behind workspace sign-in.",
+          "actor": "developer",
+          "directUrl": "https://api.slack.com/apps?new_app=1",
+          "directUrlLabel": "Slack Your Apps Portal",
+          "completionSignal": "Signed into your Slack workspace and created the app shell (from scratch or via App Manifest).",
+          "verificationMethod": "tested",
+          "evidence": {
+            "sourceUrl": "https://api.slack.com/apps?new_app=1",
+            "sourceTitle": "Slack App Creation Portal (Live Probe)",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "tested",
+            "excerpt": "Live HTTP probe returned HTTP 200 on the Slack App Management page; creating an app requires signing in to a Slack workspace."
+          }
+        },
+        {
+          "stepNumber": 3,
+          "title": "Configure minimal OAuth v2 Bot/User scopes and Redirect URLs",
+          "instruction": "Under OAuth & Permissions, add only the exact granular v2 scopes needed (avoid requesting excessive permissions that cause workspace admins to reject installs) and register your HTTPS Redirect URL.",
+          "actor": "developer",
+          "directUrl": "https://docs.slack.dev/authentication/installing-with-oauth",
+          "directUrlLabel": "Slack OAuth v2 Guide",
+          "completionSignal": "Redirect URL saved, scopes listed, and Client ID + Client Secret copied into Composio custom auth config or server env.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://docs.slack.dev/authentication/installing-with-oauth",
+            "sourceTitle": "Installing via OAuth authorization code flow — Slack Developer Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "stepNumber": 4,
+          "title": "Enable Manage Distribution for external workspaces (pilot or commercial)",
+          "instruction": "If customers outside your workspace will install the app, open Manage Distribution, satisfy Slack’s checklist (remove hardcoded workspace info, verify HTTPS redirect URLs), and activate Public Distribution.",
+          "actor": "developer",
+          "directUrl": "https://docs.slack.dev/app-management/distribution",
+          "directUrlLabel": "Slack Distribution Guide",
+          "completionSignal": "A test user in a second external Slack workspace successfully completes the OAuth v2 install flow.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://docs.slack.dev/app-management/distribution",
+            "sourceTitle": "App lifecycle & distribution — Slack Developer Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "stepNumber": 5,
+          "title": "Submit for Slack Marketplace review (commercial distribution only)",
+          "instruction": "If listing publicly in the Slack Marketplace, complete Slack’s app listing details, support links, and review checklist, then submit to Slack’s reviewers.",
+          "actor": "provider_reviewer",
+          "directUrl": "https://docs.slack.dev/slack-marketplace",
+          "directUrlLabel": "Slack Marketplace Docs",
+          "completionSignal": "Slack review team approves the listing and the app appears in the Slack Marketplace.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://docs.slack.dev/slack-marketplace",
+            "sourceTitle": "Slack Marketplace — Slack Developer Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        }
+      ],
+      "agentProbe": {
+        "entryPointUrl": "https://api.slack.com/apps?new_app=1",
+        "status": "stopped_at_signin",
+        "httpStatus": 200,
+        "observedFields": [],
+        "agentPreparedItems": [
+          "Verified BOTH SLACK (174 tools) and SLACKBOT (108 tools) under Composio-managed OAuth available.",
+          "Verified Slack’s 3-tier distribution model (Undistributed, Unlisted Distributed, Listed Distributed) from live Slack docs.",
+          "Captured Slackbot custom-auth caveat: verification token / token rotation behavior from Composio’s Slackbot docs.",
+          "Probed https://api.slack.com/apps?new_app=1 (HTTP 200 landing; workspace sign-in required to create app)."
+        ],
+        "stoppedReason": "https://api.slack.com/apps?new_app=1 returned HTTP 200 for the portal shell, but creating or configuring an app requires signing in to an owned Slack workspace.",
+        "developerNextAction": "Sign in at https://api.slack.com/apps?new_app=1 with your workspace account (or use Composio’s managed SLACK/SLACKBOT directly without creating a Slack app).",
+        "checkedAt": "2026-12-05T23:27:00.000Z"
+      },
+      "effortAndTimeline": {
+        "handsOnRange": "15–60 minutes",
+        "handsOnBasis": "~15 min using Composio-managed SLACK/SLACKBOT; 45–60 min to configure a custom Slack app with OAuth v2 scopes, redirect URLs, and multi-workspace distribution.",
+        "approvalWaitStatus": "timeline_unverified",
+        "approvalWaitText": "No Slack wait for managed/internal/unlisted pilots; Marketplace review timeline unverified",
+        "approvalWaitBasis": "Managed, internal, and unlisted distributed apps do not wait on Slack platform review (only each customer’s Workspace Admin approval). Commercial Slack Marketplace review timeline was not published on the fetched Slack Marketplace overview page (\"Timeline unverified\").",
+        "approvalWaitEvidence": {
+          "sourceUrl": "https://docs.slack.dev/slack-marketplace",
+          "sourceTitle": "Slack Marketplace — Slack Developer Docs",
+          "dateChecked": "2026-12-05",
+          "verificationMethod": "documented"
+        }
+      },
+      "blockers": [
+        {
+          "title": "Slack token rotation invalidating earlier user connections",
+          "description": "Composio’s Slackbot docs note that if Slack token rotation is enabled on a custom Slack app, repeated connections for the same user/app can invalidate older tokens.",
+          "actor": "developer",
+          "nextAction": "Check token rotation settings in your Slack app OAuth config and avoid creating duplicate overlapping connections for the same user.",
+          "evidence": {
+            "sourceUrl": "https://docs.composio.dev/toolkits/slackbot",
+            "sourceTitle": "Composio Toolkit Docs: Slackbot (SLACKBOT)",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "title": "Customer Workspace Admin blocks unapproved external apps",
+          "description": "Enterprise Slack workspaces often restrict app installations to workspace admins even for valid OAuth v2 apps.",
+          "actor": "workspace_admin",
+          "nextAction": "Request minimal granular scopes and provide customers a short security/scope summary their Slack admin can approve.",
+          "evidence": {
+            "sourceUrl": "https://docs.slack.dev/authentication/installing-with-oauth",
+            "sourceTitle": "Installing via OAuth authorization code flow — Slack Developer Docs",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        }
+      ],
+      "missingFacts": [
+        {
+          "fact": "Current Slack Marketplace app review turnaround SLA",
+          "whyItMatters": "Needed to schedule launch dates if you choose Listed Distributed commercial distribution.",
+          "whereToResolve": "Review the Slack Marketplace submission guidelines inside your Slack App dashboard under Manage Distribution.",
+          "resolveUrl": "https://docs.slack.dev/slack-marketplace"
+        }
+      ],
+      "sourceWarnings": [],
+      "sourcesChecked": [
+        {
+          "url": "https://docs.composio.dev/toolkits/managed-auth",
+          "finalUrl": "https://docs.composio.dev/toolkits/managed-auth.md",
+          "title": "Composio Managed OAuth Apps Directory",
+          "category": "composio_directory",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Both SLACK and SLACKBOT verified under Composio-managed OAuth available."
+        },
+        {
+          "url": "https://docs.composio.dev/toolkits/slack",
+          "finalUrl": "https://docs.composio.dev/toolkits/slack.md",
+          "title": "Composio Toolkit Docs: Slack (SLACK)",
+          "category": "composio_directory",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Tools: 174, Triggers: 9, Composio-managed OAuth available: Yes."
+        },
+        {
+          "url": "https://docs.composio.dev/toolkits/slackbot",
+          "finalUrl": "https://docs.composio.dev/toolkits/slackbot.md",
+          "title": "Composio Toolkit Docs: Slackbot (SLACKBOT)",
+          "category": "composio_directory",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Tools: 108, Triggers: 9, bot messaging + workspace read; notes token rotation caveat."
+        },
+        {
+          "url": "https://docs.slack.dev/authentication/installing-with-oauth",
+          "title": "Installing via OAuth authorization code flow — Slack Developer Docs",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Slack apps use v2 OAuth 2.0 flow with granular scopes for multi-workspace installation."
+        },
+        {
+          "url": "https://docs.slack.dev/app-management/distribution",
+          "finalUrl": "https://docs.slack.dev/app-management/distribution.md",
+          "title": "App lifecycle & distribution — Slack Developer Docs",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Defines Undistributed, Unlisted Distributed, and Listed Distributed apps."
+        },
+        {
+          "url": "https://docs.slack.dev/slack-marketplace",
+          "finalUrl": "https://docs.slack.dev/slack-marketplace.md",
+          "title": "Slack Marketplace — Slack Developer Docs",
+          "category": "verification_policy",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Overview of commercial listing in the Slack Marketplace."
+        },
+        {
+          "url": "https://api.slack.com/apps?new_app=1",
+          "title": "Slack App Management Portal",
+          "category": "registration_portal",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Public portal shell loads (HTTP 200); workspace sign-in required to register an app."
+        }
+      ],
+      "qaVerificationNotes": [
+        {
+          "claim": "Composio offers two managed Slack toolkits (SLACK and SLACKBOT)",
+          "sourceUrl": "https://docs.composio.dev/toolkits/slack",
+          "dateChecked": "2026-12-05",
+          "status": "confirmed",
+          "note": "Confirmed live across managed-auth.md, slack.md (174 tools), and slackbot.md (108 tools)."
+        },
+        {
+          "claim": "Slack distribution tiers documentation URL",
+          "sourceUrl": "https://docs.slack.dev/app-management/distribution",
+          "dateChecked": "2026-12-05",
+          "status": "corrected",
+          "note": "Initial guess /app-management/distributing-apps returned 404; located official live URL via docs.slack.dev/llms.txt at /app-management/distribution."
+        },
+        {
+          "claim": "Slack Marketplace review turnaround SLA",
+          "sourceUrl": "https://docs.slack.dev/slack-marketplace",
+          "dateChecked": "2026-12-05",
+          "status": "could_not_verify",
+          "note": "No fixed review SLA published on the fetched Slack Marketplace page; marked \"Timeline unverified\"."
+        }
+      ]
+    },
+    {
+      "id": "google-drive",
+      "kind": "ready",
+      "providerName": "Google Drive",
+      "providerDomain": "drive.google.com",
+      "providerWebsite": "https://drive.google.com",
+      "summary": "Understand how the exact Drive files your agent accesses determine whether you can use Composio-managed Google Drive, stay on non-sensitive `drive.file`, or trigger Google OAuth verification and CASA security assessment.",
+      "createdAt": "2026-12-05T23:27:00.000Z",
+      "updatedAt": "2026-12-05T23:27:00.000Z",
+      "recommendedRoute": "composio_managed",
+      "routeLabel": "Composio-managed OAuth (or custom Google Cloud OAuth with scope review)",
+      "immediateNextAction": "Start with Composio-managed Google Drive (GOOGLEDRIVE) to avoid Google OAuth app verification and CASA assessment during initial launch. If you must show your own brand on Google’s consent screen, design around `drive.file` (non-sensitive) before requesting broad `drive` / `drive.readonly` restricted scopes.",
+      "routeReasoning": "Google Drive is listed under \"Composio-managed OAuth available\" (GOOGLEDRIVE, 105 tools). If you register your own Google Cloud OAuth app for external users, Google classifies broad Drive access (`drive`, `drive.readonly`) as Restricted Scopes requiring formal OAuth app verification and a CASA security assessment—whereas `drive.file` (files created or opened by your app) avoids restricted-scope review.",
+      "composioStatus": {
+        "status": "managed_available",
+        "toolkitName": "Google Drive",
+        "toolkitSlug": "GOOGLEDRIVE",
+        "toolkitDocUrl": "https://docs.composio.dev/toolkits/googledrive",
+        "directoryUrl": "https://docs.composio.dev/toolkits/managed-auth",
+        "checkedAt": "2026-12-05T23:27:00.000Z",
+        "note": "Listed under \"Composio-managed OAuth available\" as Google Drive (GOOGLEDRIVE, 105 tools, 7 triggers). Composio’s toolkit docs explicitly note: use your own Google OAuth app when you want your app’s name on Google’s consent screen, a dedicated API quota, or scopes Composio’s managed app doesn’t cover."
+      },
+      "socialLoginCheck": {
+        "thirdPartyOAuthVerified": true,
+        "onlyConsumerSocialLoginDetected": false,
+        "summary": "Verified: Google Cloud provides full third-party OAuth 2.0 client registration for Google Drive API access, with explicit scope tiers (non-sensitive, sensitive, restricted) separate from basic \"Sign in with Google\" identity scopes.",
+        "evidence": {
+          "sourceUrl": "https://support.google.com/cloud/answer/13463073?hl=en",
+          "sourceTitle": "OAuth App Verification Help Center — Google Cloud Help",
+          "dateChecked": "2026-12-05",
+          "verificationMethod": "documented",
+          "excerpt": "Apps that request access to scopes categorized as sensitive or restricted must complete Google’s OAuth app verification before being granted access."
+        }
+      },
+      "followUpQuestion": {
+        "question": "Which Google Drive files does your agent need to read or modify?",
+        "context": "In Google Drive, file-access scope directly determines whether your own OAuth app avoids verification, needs lightweight brand verification, or triggers full restricted-scope verification + CASA security assessment.",
+        "defaultOptionId": "composio-managed-drive",
+        "options": [
+          {
+            "id": "composio-managed-drive",
+            "label": "Use Composio-managed Google Drive (skip own Google review for now)",
+            "description": "Connect customer Google Drives immediately via Composio’s verified OAuth app (GOOGLEDRIVE).",
+            "recommendedRoute": "composio_managed",
+            "routeLabel": "Composio-managed OAuth (GOOGLEDRIVE)",
+            "immediateNextAction": "Use the GOOGLEDRIVE toolkit in Composio with managed OAuth to test and ship without waiting on Google OAuth verification.",
+            "routeReasoning": "Avoids the 100-user unverified app cap and restricted-scope CASA security assessment while you validate your agent.",
+            "additionalPrerequisites": [],
+            "approvalWaitOverride": "No Google review wait — ready today via Composio-managed OAuth."
+          },
+          {
+            "id": "user-picked-files",
+            "label": "Own OAuth app — only files the user creates or picks (`drive.file`)",
+            "description": "Narrow per-file access via Google Picker or files created by your agent.",
+            "recommendedRoute": "register_own_app",
+            "routeLabel": "Register own Google OAuth App (Non-sensitive `drive.file` scope)",
+            "immediateNextAction": "Create a Google Cloud OAuth client, enable Google Drive API, and request only `https://www.googleapis.com/auth/drive.file` (avoiding restricted scopes).",
+            "routeReasoning": "Google’s OAuth Verification Help Center confirms apps using only non-sensitive scopes do not require sensitive/restricted verification—only lightweight brand verification if you want to display your app name and logo on the consent screen.",
+            "additionalPrerequisites": [
+              "Verified domain + public homepage and privacy policy if completing lightweight brand verification."
+            ],
+            "approvalWaitOverride": "No restricted-scope review or CASA assessment; lightweight brand verification only if showing custom logo/name (timeline unverified)."
+          },
+          {
+            "id": "full-drive-access",
+            "label": "Own OAuth app — search/read existing Drive files (`drive.readonly` / `drive`)",
+            "description": "Broad read or read/write access across files the user did not create with your app.",
+            "recommendedRoute": "register_own_app",
+            "routeLabel": "Register own Google OAuth App + Restricted Scope Verification & CASA",
+            "immediateNextAction": "Create a production Google Cloud project, narrow scopes as far as possible, prepare for the 100-user unverified cap during testing, and budget time for Google Restricted Scope Verification + annual CASA security assessment.",
+            "routeReasoning": "Broad Drive scopes (`drive`, `drive.readonly`, `drive.metadata.readonly`) are categorized as Restricted Scopes. External apps beyond 100 users must pass Google’s OAuth app verification, scope justification video, and annual CASA security assessment.",
+            "additionalPrerequisites": [
+              "Verified homepage domain, privacy policy, and YouTube demo video proving minimal scope use.",
+              "Annual Cloud Application Security Assessment (CASA) for restricted Drive scopes.",
+              "Separate development/staging vs production Google Cloud projects."
+            ],
+            "approvalWaitOverride": "External review + CASA security assessment required before exceeding 100 external users (exact review duration unverified on fetched summary pages; plan multi-week lead time)."
+          }
+        ]
+      },
+      "prerequisites": [
+        {
+          "text": "Google Cloud project with the Google Drive API enabled (separate dev/staging and production projects per Google policy).",
+          "actor": "developer",
+          "required": true,
+          "evidence": {
+            "sourceUrl": "https://support.google.com/cloud/answer/13464323?hl=en",
+            "sourceTitle": "Exemptions & Testing/Production Projects — Google Cloud Help",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "text": "Verified domain and public homepage/privacy policy for brand verification and external OAuth publishing.",
+          "actor": "developer",
+          "required": true,
+          "evidence": {
+            "sourceUrl": "https://support.google.com/cloud/answer/13464321?hl=en",
+            "sourceTitle": "Verification requirements — Google Cloud Help",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "text": "Google Workspace Admin allowlisting if enterprise customers block third-party apps accessing Google Drive.",
+          "actor": "workspace_admin",
+          "required": false,
+          "evidence": {
+            "sourceUrl": "https://support.google.com/cloud/answer/13463073?hl=en",
+            "sourceTitle": "OAuth App Verification Help Center — Google Cloud Help",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "text": "Google Trust & Safety OAuth verification reviewer (plus CASA assessor for restricted Drive scopes) when publishing a custom External app past 100 users.",
+          "actor": "provider_reviewer",
+          "required": false,
+          "evidence": {
+            "sourceUrl": "https://support.google.com/cloud/answer/13463073?hl=en",
+            "sourceTitle": "OAuth App Verification Help Center — Google Cloud Help",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "stepNumber": 1,
+          "title": "Audit Drive scopes before registering your own OAuth app",
+          "instruction": "Check whether Composio-managed GOOGLEDRIVE works for launch. If building your own Google OAuth app, prefer `https://www.googleapis.com/auth/drive.file` (per-file access) over broad `drive` or `drive.readonly` scopes whenever possible.",
+          "actor": "developer",
+          "directUrl": "https://developers.google.com/workspace/drive/api/guides/api-specific-auth?hl=en",
+          "directUrlLabel": "Google Drive API Scopes Guide",
+          "completionSignal": "Documented minimal scope list classifying each scope as non-sensitive, sensitive, or restricted.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://developers.google.com/workspace/drive/api/guides/api-specific-auth?hl=en",
+            "sourceTitle": "Choose Google Drive API scopes — Google for Developers",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "stepNumber": 2,
+          "title": "Open Google Cloud Console and enable Google Drive API (sign-in required)",
+          "instruction": "Sign into Google Cloud Console (the agent probed the credentials URL and hit Google Accounts login redirect), select/create your project, go to APIs & Services → Library, and enable Google Drive API.",
+          "actor": "developer",
+          "directUrl": "https://console.cloud.google.com/apis/credentials",
+          "directUrlLabel": "Google Cloud Credentials Console",
+          "completionSignal": "Google Drive API shows as Enabled in your Google Cloud project.",
+          "verificationMethod": "tested",
+          "evidence": {
+            "sourceUrl": "https://console.cloud.google.com/apis/credentials",
+            "sourceTitle": "Google Cloud Credentials Console (Live Probe)",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "tested",
+            "excerpt": "Live HTTP probe returned 302 redirecting to https://accounts.google.com/ServiceLogin?service=cloudconsole..."
+          }
+        },
+        {
+          "stepNumber": 3,
+          "title": "Configure OAuth Consent Screen and create Web Application Client ID",
+          "instruction": "Set User Type (Internal for single Workspace org, External for customers, or Personal mode for single-creator testing—note Personal mode cannot be converted later). Add your scopes and Authorized Redirect URI, then create an OAuth 2.0 Client ID.",
+          "actor": "developer",
+          "directUrl": "https://docs.composio.dev/toolkits/googledrive",
+          "directUrlLabel": "Composio Google Drive Custom Auth FAQ",
+          "completionSignal": "OAuth Client ID and Client Secret generated and stored server-side (or in Composio custom auth config).",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://docs.composio.dev/toolkits/googledrive",
+            "sourceTitle": "Composio Toolkit Docs: Google Drive (GOOGLEDRIVE)",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "stepNumber": 4,
+          "title": "Submit for Brand Verification or Restricted Scope Verification + CASA",
+          "instruction": "Before exceeding 100 external users (or to remove the \"unverified app\" warning screen), publish the production project to \"In Production\" and submit for Google OAuth verification. If requesting restricted Drive scopes, complete the required Security Assessment (CASA).",
+          "actor": "provider_reviewer",
+          "directUrl": "https://support.google.com/cloud/answer/13464321?hl=en",
+          "directUrlLabel": "Google Verification Requirements",
+          "completionSignal": "Google OAuth consent screen status shows Verified and the 100-user cap is lifted.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://support.google.com/cloud/answer/13464321?hl=en",
+            "sourceTitle": "Verification requirements — Google Cloud Help",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        }
+      ],
+      "agentProbe": {
+        "entryPointUrl": "https://console.cloud.google.com/apis/credentials",
+        "status": "stopped_at_signin",
+        "httpStatus": 302,
+        "redirectTarget": "https://accounts.google.com/ServiceLogin?service=cloudconsole&continue=https://console.cloud.google.com/apis/credentials",
+        "observedFields": [],
+        "agentPreparedItems": [
+          "Verified Google Drive is listed under Composio-managed OAuth available (GOOGLEDRIVE, 105 tools).",
+          "Verified Google’s non-sensitive vs sensitive vs restricted scope verification rules and the 100-user limited-audience cap.",
+          "Verified Google’s Personal mode one-time warning (cannot be converted to External later).",
+          "Probed https://console.cloud.google.com/apis/credentials and confirmed HTTP 302 sign-in wall."
+        ],
+        "stoppedReason": "Live HTTP probe of https://console.cloud.google.com/apis/credentials returned HTTP 302 redirecting to Google Accounts sign-in. Google Cloud project ownership is required.",
+        "developerNextAction": "Sign into Google Cloud Console under your company Google account (or use Composio-managed GOOGLEDRIVE directly to avoid building a Google Cloud app first).",
+        "checkedAt": "2026-12-05T23:27:00.000Z"
+      },
+      "effortAndTimeline": {
+        "handsOnRange": "20 minutes (managed) to 2–6 hours (custom + verification prep)",
+        "handsOnBasis": "~20 min via Composio-managed GOOGLEDRIVE or dev/testing Google Cloud client; 2–6 hours to prepare verified homepage, privacy policy, scope demo video, and CASA submission materials for restricted scopes.",
+        "approvalWaitStatus": "timeline_unverified",
+        "approvalWaitText": "No wait for managed/internal/under-100 testing; Google verification & CASA duration unverified on fetched pages",
+        "approvalWaitBasis": "Google explicitly exempts Internal apps, Personal mode, and Limited Audience (<100 users with unverified screen) from mandatory verification. Exact review turnaround days for sensitive/restricted verification and CASA were not published on the fetched Help Center summary pages (\"Timeline unverified\").",
+        "approvalWaitEvidence": {
+          "sourceUrl": "https://support.google.com/cloud/answer/13464323?hl=en",
+          "sourceTitle": "When is verification not needed — Google Cloud Help",
+          "dateChecked": "2026-12-05",
+          "verificationMethod": "documented"
+        }
+      },
+      "blockers": [
+        {
+          "title": "100-user cap and \"unverified app\" warning screen on custom External apps",
+          "description": "Custom External apps in testing or unverified production hit a hard 100-user cap and show a scary warning screen to end users.",
+          "actor": "provider_reviewer",
+          "nextAction": "Use Composio-managed GOOGLEDRIVE during launch, or restrict scopes to `drive.file` and submit brand verification early.",
+          "evidence": {
+            "sourceUrl": "https://support.google.com/cloud/answer/13464323?hl=en",
+            "sourceTitle": "Exemptions & Limited Audience Cap — Google Cloud Help",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "title": "Personal mode lock-in trap",
+          "description": "Google documents that configuring an OAuth client in Personal mode is a one-time irreversible choice—it cannot be converted to External or Internal later.",
+          "actor": "developer",
+          "nextAction": "Choose External (in Testing status) rather than Personal mode if you ever plan to onboard customers on that project.",
+          "evidence": {
+            "sourceUrl": "https://support.google.com/cloud/answer/13464323?hl=en",
+            "sourceTitle": "Personal mode apps — Google Cloud Help",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        },
+        {
+          "title": "Annual CASA Security Assessment for restricted Drive scopes",
+          "description": "Requesting restricted scopes (`drive`, `drive.readonly`) requires completing Google’s Security Assessment (CASA) and annual recertification.",
+          "actor": "provider_reviewer",
+          "nextAction": "Redesign agent workflows around `drive.file` + Google Picker where possible, or rely on Composio-managed GOOGLEDRIVE until CASA budget/timeline is allocated.",
+          "evidence": {
+            "sourceUrl": "https://support.google.com/cloud/answer/13463073?hl=en",
+            "sourceTitle": "OAuth App Verification Help Center — Google Cloud Help",
+            "dateChecked": "2026-12-05",
+            "verificationMethod": "documented"
+          }
+        }
+      ],
+      "missingFacts": [
+        {
+          "fact": "Exact Google OAuth verification & CASA Tier 2/3 turnaround time and lab fees",
+          "whyItMatters": "Impacts launch schedule and compliance budget when requesting restricted Drive scopes on your own OAuth app.",
+          "whereToResolve": "Check Google Cloud Help’s Security Assessment (CASA) subpage and FAQ inside the OAuth App Verification Help Center.",
+          "resolveUrl": "https://support.google.com/cloud/answer/13463073?hl=en"
+        }
+      ],
+      "sourceWarnings": [],
+      "sourcesChecked": [
+        {
+          "url": "https://docs.composio.dev/toolkits/managed-auth",
+          "finalUrl": "https://docs.composio.dev/toolkits/managed-auth.md",
+          "title": "Composio Managed OAuth Apps Directory",
+          "category": "composio_directory",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Google Drive (GOOGLEDRIVE) verified under Composio-managed OAuth available."
+        },
+        {
+          "url": "https://docs.composio.dev/toolkits/googledrive",
+          "finalUrl": "https://docs.composio.dev/toolkits/googledrive.md",
+          "title": "Composio Toolkit Docs: Google Drive (GOOGLEDRIVE)",
+          "category": "composio_directory",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Auth: OAUTH2, S2S_OAUTH2; Composio-managed OAuth available: Yes; 105 tools."
+        },
+        {
+          "url": "https://developers.google.com/workspace/drive/api/guides/api-specific-auth?hl=en",
+          "title": "Choose Google Drive API scopes — Google for Developers",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Documents Drive API scopes including drive.file and drive.metadata.readonly."
+        },
+        {
+          "url": "https://support.google.com/cloud/answer/13463073?hl=en",
+          "title": "OAuth App Verification Help Center — Google Cloud Help",
+          "category": "verification_policy",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Explains non-sensitive, sensitive, and restricted scopes, brand verification, and Security Assessment (CASA)."
+        },
+        {
+          "url": "https://support.google.com/cloud/answer/13464321?hl=en",
+          "title": "Verification requirements — Google Cloud Help",
+          "category": "verification_policy",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Documents brand verification and homepage/domain requirements."
+        },
+        {
+          "url": "https://support.google.com/cloud/answer/13464323?hl=en",
+          "title": "Exemptions & Limited Audience Cap — Google Cloud Help",
+          "category": "verification_policy",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "Documents Personal mode lock-in, Limited Audience (<100 users) cap, and separate dev/prod project policy."
+        },
+        {
+          "url": "https://console.cloud.google.com/apis/credentials",
+          "title": "Google Cloud Credentials Console",
+          "category": "registration_portal",
+          "status": "redirected_to_login",
+          "httpStatus": 302,
+          "redirectTarget": "https://accounts.google.com/ServiceLogin?service=cloudconsole&continue=https://console.cloud.google.com/apis/credentials",
+          "checkedAt": "2026-12-05T23:27:00.000Z",
+          "excerpt": "HTTP 302 redirect to Google Accounts sign-in."
+        }
+      ],
+      "qaVerificationNotes": [
+        {
+          "claim": "Google Drive is available under Composio-managed OAuth (GOOGLEDRIVE)",
+          "sourceUrl": "https://docs.composio.dev/toolkits/googledrive",
+          "dateChecked": "2026-12-05",
+          "status": "confirmed",
+          "note": "Verified live in managed-auth.md and googledrive.md (105 tools, 7 triggers)."
+        },
+        {
+          "claim": "Personal mode apps cannot be converted to External or Internal later, and Limited Audience cap is 100 users",
+          "sourceUrl": "https://support.google.com/cloud/answer/13464323?hl=en",
+          "dateChecked": "2026-12-05",
+          "status": "confirmed",
+          "note": "Verified verbatim from Google Cloud Help answer 13464323."
+        },
+        {
+          "claim": "Exact verification turnaround time in business days/weeks",
+          "sourceUrl": "https://support.google.com/cloud/answer/13463073?hl=en",
+          "dateChecked": "2026-12-05",
+          "status": "could_not_verify",
+          "note": "Summary pages did not publish a fixed turnaround SLA; labeled \"Timeline unverified\" rather than guessing."
+        }
+      ]
+    },
+    {
+      "id": "calendly-6322e5",
+      "kind": "live",
+      "providerName": "Calendly",
+      "providerDomain": "calendly.com",
+      "providerWebsite": "https://calendly.com",
+      "summary": "You do not need to register your own Calendly OAuth app unless you want custom consent-screen branding, dedicated provider rate limits, or explicit scope control. Calendly (CALENDLY) is available via Composio-managed OAuth with a shared production OAuth app, so you can configure it in Composio today and connect customer Calendly accounts immediately. If you choose to register your own OAuth app instead, Calendly documents self-serve OAuth app creation (with PKCE S256 required and read scopes such as availability:read, event_types:read, and scheduled_events:read), though the live portal probe stopped at the Calendly sign-in wall (HTTP 307).",
+      "createdAt": "2026-12-06T07:40:54.095Z",
+      "updatedAt": "2026-12-06T07:40:54.095Z",
+      "recommendedRoute": "composio_managed",
+      "routeLabel": "Composio-managed OAuth (No custom app registration required today; self-serve OAuth app optional for custom branding/scopes/rate limits)",
+      "immediateNextAction": "Create a Calendly Auth Config in the Composio dashboard using Composio-managed OAuth2, connect a test Calendly account via browser consent, and verify your AI agent can check availability and list scheduled events.",
+      "routeReasoning": "Composio's live managed-auth directory lists Calendly (CALENDLY) under Composio-managed OAuth available, providing a shared production OAuth app out of the box. For an AI agent that checks availability and lists scheduled events for customers, starting with Composio-managed OAuth avoids registering and securing your own Client ID and Client Secret while letting you test end-to-end today.",
+      "composioStatus": {
+        "status": "managed_available",
+        "toolkitName": "Calendly",
+        "toolkitSlug": "CALENDLY",
+        "toolkitDocUrl": "https://docs.composio.dev/toolkits/calendly",
+        "directoryUrl": "https://docs.composio.dev/toolkits/managed-auth",
+        "checkedAt": "2026-12-06T07:40:51.272Z",
+        "note": "Listed under \"Composio-managed OAuth available\" as Calendly (CALENDLY). Composio provides a shared production OAuth app; register your own app only if you need custom consent branding, dedicated provider rate limits, or scopes outside the managed app."
+      },
+      "socialLoginCheck": {
+        "thirdPartyOAuthVerified": true,
+        "onlyConsumerSocialLoginDetected": false,
+        "summary": "Although Calendly's marketing homepage displays Sign up with Google and Sign up with Microsoft for consumer account creation, Calendly's official developer documentation explicitly verifies third-party OAuth 2.0 app registration and authorization code flow with PKCE (S256) to access Calendly data on behalf of other Calendly users.",
+        "evidence": {
+          "sourceUrl": "https://developer.calendly.com/docs/authentication/creating-an-oauth-app.md",
+          "sourceTitle": "Creating an OAuth app",
+          "dateChecked": "2026-12-06",
+          "verificationMethod": "documented",
+          "excerpt": "Create an OAuth app to access Calendly data on behalf of other Calendly users. Then use the OAuth authorization code flow with PKCE to get an access token for each user."
+        }
+      },
+      "followUpQuestion": {
+        "question": "Do you need your own brand on Calendly's OAuth consent screen, dedicated provider rate limits, or explicit control over requested scopes?",
+        "context": "Composio provides a shared production Calendly OAuth app so you can launch without registering an app. Registering your own Calendly OAuth app is self-serve and only required for custom branding, isolated rate limits, or scope sets outside the managed app.",
+        "defaultOptionId": "composio_managed_default",
+        "options": [
+          {
+            "id": "composio_managed_default",
+            "label": "No - use Composio-managed OAuth (Recommended)",
+            "description": "Start immediately using Composio's shared production Calendly OAuth app with zero Calendly app registration.",
+            "recommendedRoute": "composio_managed",
+            "routeLabel": "Composio-managed OAuth",
+            "immediateNextAction": "Create a Calendly Auth Config in Composio using Composio-managed OAuth2 and connect a test Calendly account.",
+            "routeReasoning": "Calendly (CALENDLY) supports Composio-managed OAuth, avoiding credential management and letting you validate your AI agent's availability and scheduled-event queries right away.",
+            "additionalPrerequisites": [],
+            "approvalWaitOverride": "No provider review required (uses Composio's shared production OAuth app)."
+          },
+          {
+            "id": "custom_oauth_app",
+            "label": "Yes - register my own Calendly OAuth app",
+            "description": "Create your own OAuth app in Calendly Developer tools with read scopes (availability:read, event_types:read, scheduled_events:read) and enter the Client ID and Client Secret in Composio.",
+            "recommendedRoute": "unverified",
+            "routeLabel": "Custom Calendly OAuth App via Composio",
+            "immediateNextAction": "Sign in at https://developer.calendly.com/ (or https://calendly.com/app/developer), create an OAuth app with redirect URI https://backend.composio.dev/api/v1/auth-apps/add and scopes availability:read, event_types:read, and scheduled_events:read, then immediately save the Client ID and Client secret into a custom Calendly Auth Config in Composio.",
+            "routeReasoning": "Necessary when customers must see your brand on Calendly's consent screen, when you need dedicated provider rate limits, or when you want explicit control over the fixed scope set issued to tokens.",
+            "additionalPrerequisites": [
+              "Authenticated Calendly account with access to Developer tools (https://calendly.com/app/developer or https://developer.calendly.com/).",
+              "Secure storage for the one-time Client ID, Client secret, and Webhook signing key shown upon app creation."
+            ],
+            "approvalWaitOverride": "Official docs show credentials immediately after creation for both Sandbox and Production apps without mentioning a review queue."
+          }
+        ]
+      },
+      "prerequisites": [
+        {
+          "text": "Composio dashboard access to create a Calendly Auth Config and initiate OAuth connections.",
+          "actor": "developer",
+          "required": true,
+          "evidence": {
+            "sourceUrl": "https://docs.composio.dev/toolkits/calendly",
+            "sourceTitle": "Composio Toolkit Docs: Calendly (CALENDLY)",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "In the Composio dashboard, go to Auth Configs, click Create Auth Config, and select Calendly."
+          }
+        },
+        {
+          "text": "A Calendly account for initial testing and customer Calendly accounts in production to grant OAuth access via browser consent.",
+          "actor": "developer",
+          "required": true,
+          "evidence": {
+            "sourceUrl": "https://docs.composio.dev/toolkits/calendly",
+            "sourceTitle": "Composio Toolkit Docs: Calendly (CALENDLY)",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "Click Connect Account, approve access in Calendly, and confirm the account shows as Active."
+          }
+        },
+        {
+          "text": "Optional (only if registering a custom OAuth app): A Calendly account with access to Developer tools to create an app and store the one-time Client ID, Client secret, and Webhook signing key.",
+          "actor": "developer",
+          "required": false,
+          "evidence": {
+            "sourceUrl": "https://developer.calendly.com/docs/authentication/creating-an-oauth-app.md",
+            "sourceTitle": "Creating an OAuth app",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "Copy all three values and store them securely before you leave this screen. You cannot view the client secret or the webhook signing key again."
+          }
+        }
+      ],
+      "steps": [
+        {
+          "stepNumber": 1,
+          "title": "Confirm Composio-managed OAuth coverage for Calendly",
+          "instruction": "Use Composio's shared production OAuth app for Calendly (CALENDLY) unless you specifically require your own app branding on the consent screen, dedicated Calendly rate limits, or custom scopes outside the managed app.",
+          "actor": "developer",
+          "directUrl": "https://docs.composio.dev/toolkits/managed-auth",
+          "directUrlLabel": "Composio Managed OAuth Apps Directory",
+          "completionSignal": "Confirmed whether Composio-managed OAuth satisfies branding, rate-limit, and scope requirements.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://docs.composio.dev/toolkits/managed-auth",
+            "sourceTitle": "Composio Managed OAuth Apps Directory",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "Listed under \"Composio-managed OAuth available\" as Calendly (CALENDLY). Composio provides a shared production OAuth app; register your own app only if you need custom consent branding, dedicated provider rate limits, or scopes outside the managed app."
+          }
+        },
+        {
+          "stepNumber": 2,
+          "title": "Create a Calendly Auth Config in Composio",
+          "instruction": "Open Auth Configs in the Composio dashboard, click Create Auth Config, select Calendly, choose OAuth2, and use Composio-managed OAuth (only switch to Use your own developer authentication if you later register your own Calendly OAuth app with redirect URI https://backend.composio.dev/api/v1/auth-apps/add).",
+          "actor": "developer",
+          "directUrl": "https://docs.composio.dev/toolkits/calendly",
+          "directUrlLabel": "Composio Calendly Toolkit Docs",
+          "completionSignal": "Calendly Auth Config is created in Composio.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://docs.composio.dev/toolkits/calendly",
+            "sourceTitle": "Composio Toolkit Docs: Calendly (CALENDLY)",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "In the Composio dashboard, go to Auth Configs, click Create Auth Config, and select Calendly. Set the authentication type to OAuth2"
+          }
+        },
+        {
+          "stepNumber": 3,
+          "title": "Connect a Calendly account via OAuth consent",
+          "instruction": "Click Connect Account in Composio (or direct your customer through the Composio connect link), approve access on Calendly's consent screen, and confirm the connection status shows Active. Note that Calendly does not let end users selectively approve individual scopes during OAuth; the scopes configured on the OAuth app are granted as a set.",
+          "actor": "developer",
+          "directUrl": "https://docs.composio.dev/toolkits/calendly",
+          "directUrlLabel": "Composio Calendly Toolkit Docs",
+          "completionSignal": "Connected Calendly account shows status Active in Composio.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://docs.composio.dev/toolkits/calendly",
+            "sourceTitle": "Composio Toolkit Docs: Calendly (CALENDLY)",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "Calendly does not let end users selectively approve individual scopes during the OAuth connection flow. The scopes configured in your Calendly OAuth app are the scopes that will be requested during authorization"
+          }
+        },
+        {
+          "stepNumber": 4,
+          "title": "Verify availability and scheduled-event tools for your agent",
+          "instruction": "Test your AI agent against the active Calendly connection to confirm it can read availability and list scheduled events (corresponding to Calendly scopes availability:read, event_types:read, and scheduled_events:read). If any needed endpoint is missing from the managed app's scope set, switch to a custom Calendly OAuth app configured with those exact read scopes.",
+          "actor": "developer",
+          "directUrl": "https://developer.calendly.com/docs/authentication/scopes.md",
+          "directUrlLabel": "Calendly Authorization Scopes",
+          "completionSignal": "Agent successfully retrieves availability and lists scheduled events for the connected test account.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://developer.calendly.com/docs/authentication/scopes.md",
+            "sourceTitle": "Authorization Scopes",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "availability:read Retrieve user and event-type availability... event_types:read Retrieve event type details and available times... scheduled_events:read Retrieve scheduled events and event invitee information."
+          }
+        }
+      ],
+      "agentProbe": {
+        "entryPointUrl": "https://developer.calendly.com/",
+        "status": "stopped_at_signin",
+        "httpStatus": 307,
+        "observedFields": [],
+        "agentPreparedItems": [
+          "Live-probed https://developer.calendly.com/ (HTTP 307).",
+          "Verified portal shell is reachable; sign-in or interactive workspace session is required to create credentials.",
+          "Verified Calendly (CALENDLY) is listed under Composio-managed OAuth available at https://docs.composio.dev/toolkits/managed-auth.",
+          "Live-probed https://developer.calendly.com/ (HTTP 307) and confirmed the portal shell is reachable; stopped at interactive developer sign-in.",
+          "Verified third-party OAuth 2.0 registration and PKCE (S256) endpoints from official Calendly docs (authorize: https://auth.calendly.com/oauth/authorize, token: https://auth.calendly.com/oauth/token, introspect: https://auth.calendly.com/oauth/introspect).",
+          "Identified the exact Calendly read scopes matching your use case from https://developer.calendly.com/docs/authentication/scopes.md: availability:read, event_types:read, and scheduled_events:read."
+        ],
+        "stoppedReason": "Portal page loaded (HTTP 307), but interactive OAuth app creation requires signing into an authenticated developer/admin account.",
+        "developerNextAction": "Sign in at https://developer.calendly.com/ and create the OAuth app using the prepared checklist below.",
+        "checkedAt": "2026-12-06T07:40:53.810Z"
+      },
+      "effortAndTimeline": {
+        "handsOnRange": "10-20 minutes (Composio-managed OAuth) or 25-45 minutes (if registering a custom Calendly OAuth app and wiring credentials into Composio)",
+        "handsOnBasis": "Composio-managed OAuth requires creating an Auth Config and completing one browser OAuth consent flow; custom OAuth adds signing in to Calendly Developer tools, creating the app with redirect URI https://backend.composio.dev/api/v1/auth-apps/add, selecting scopes, and saving one-time credentials.",
+        "approvalWaitStatus": "no_review_required",
+        "approvalWaitText": "No provider review required for Composio-managed OAuth",
+        "approvalWaitBasis": "Composio provides a shared production OAuth app for Calendly under managed auth, so no app review wait applies. For the optional custom OAuth route, Calendly's official Creating an OAuth app documentation shows immediate Sandbox and Production credential display upon clicking Create without mentioning a review queue.",
+        "approvalWaitEvidence": {
+          "sourceUrl": "https://docs.composio.dev/toolkits/managed-auth",
+          "sourceTitle": "Composio Managed OAuth Apps Directory",
+          "dateChecked": "2026-12-06",
+          "verificationMethod": "documented",
+          "excerpt": "Composio provides a shared production OAuth app; register your own app only if you need custom consent branding, dedicated provider rate limits, or scopes outside the managed app."
+        }
+      },
+      "blockers": [
+        {
+          "title": "Developer sign-in required for custom OAuth app creation (if opting out of managed auth)",
+          "description": "Live probe of https://developer.calendly.com/ returned HTTP 307 and stopped at sign-in; interactive OAuth app creation requires logging into an authenticated Calendly developer/admin account.",
+          "actor": "developer",
+          "nextAction": "If you choose custom OAuth, sign in at https://developer.calendly.com/ (or https://calendly.com/app/developer) and copy the Client ID, Client secret, and Webhook signing key immediately upon creation because Calendly warns they cannot be viewed again.",
+          "evidence": {
+            "sourceUrl": "https://developer.calendly.com/",
+            "sourceTitle": "https://developer.calendly.com/",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "tested",
+            "excerpt": "Portal page loaded (HTTP 307), but interactive OAuth app creation requires signing into an authenticated developer/admin account."
+          }
+        },
+        {
+          "title": "Fixed app-level scopes and per-customer browser OAuth consent",
+          "description": "Calendly does not allow end users to selectively toggle individual scopes during authorization, and each customer must complete the browser OAuth flow (tokens expire after 2 hours and refresh tokens do not expire until used, with a rate limit of 8 OAuth tokens per user per minute).",
+          "actor": "developer",
+          "nextAction": "Ensure your onboarding flow directs each customer through the OAuth consent prompt and handles token refresh.",
+          "evidence": {
+            "sourceUrl": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/post-oauth-refresh-token.md",
+            "sourceTitle": "Get Access Token",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "Access Tokens expire after 2 hours. Refresh Tokens don't expire until they are used. Only 8 oauth tokens per user can be requested within a span of 1 minute"
+          }
+        }
+      ],
+      "missingFacts": [
+        {
+          "fact": "Exact list of OAuth scopes bundled in Composio's shared managed Calendly app and the full list of availability/scheduled-events tool slugs",
+          "whyItMatters": "The fetched excerpt of the Composio Calendly docs confirms 57 tools and managed OAuth availability, and cuts off after the cancellation tool; you need to confirm availability:read, event_types:read, and scheduled_events:read operations are covered by the managed app for your AI agent.",
+          "whereToResolve": "Inspect the full Calendly toolkit page or test the Calendly Auth Config and Tools list in the Composio dashboard.",
+          "resolveUrl": "https://docs.composio.dev/toolkits/calendly"
+        },
+        {
+          "fact": "Exact authenticated portal UI labels and any undocumented production rate-limit or verification policies",
+          "whyItMatters": "The live probe stopped at sign-in (HTTP 307), and the fetched docs show slight UI wording differences (Composio docs mention My Apps / Create New App / Kind of app: Web, whereas Calendly's current doc mentions Developer tools / OAuth apps / Create OAuth app without a Kind of app field).",
+          "whereToResolve": "Sign in to Calendly Developer tools to view the live OAuth app creation form if you choose the custom OAuth route.",
+          "resolveUrl": "https://developer.calendly.com/"
+        },
+        {
+          "fact": "Whether customer Calendly plan tiers restrict any availability or scheduled-event API endpoints",
+          "whyItMatters": "The fetched OAuth and scope documentation does not state whether Free vs paid Calendly plans affect access to specific availability or scheduled-event endpoints.",
+          "whereToResolve": "Check Calendly API documentation or test against both free and paid customer Calendly accounts.",
+          "resolveUrl": "https://developer.calendly.com/docs/authentication/scopes.md"
+        }
+      ],
+      "sourceWarnings": [],
+      "sourcesChecked": [
+        {
+          "url": "https://docs.composio.dev/toolkits/managed-auth",
+          "finalUrl": "https://docs.composio.dev/toolkits/managed-auth.md",
+          "title": "Composio Managed OAuth Apps Directory",
+          "category": "composio_directory",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:40:51.272Z",
+          "excerpt": "Verified live: 139 toolkits under \"Composio-managed OAuth available\" and 143 toolkits under \"Bring your own OAuth app\"."
+        },
+        {
+          "url": "https://docs.composio.dev/toolkits/calendly",
+          "finalUrl": "https://docs.composio.dev/toolkits/calendly.md",
+          "title": "Composio Toolkit Docs: Calendly (CALENDLY)",
+          "category": "composio_directory",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:40:51.677Z",
+          "excerpt": "--- canonical_url: \"https://docs.composio.dev/toolkits/calendly\" markdown_url: \"https://docs.composio.dev/toolkits/calendly.md\" product: \"platform\" version: null last_updated: null --- # Calendly Calendly is an appointment scheduling tool that automates meeting invitations, availability checks, and reminders, helping individuals and teams avoid email back-and-forth - **Category:** scheduling & booking - **Auth:** OAU"
+        },
+        {
+          "url": "https://calendly.com",
+          "finalUrl": "https://calendly.com",
+          "title": "Meeting Scheduling Software and AI Meeting Tools | Calendly",
+          "category": "provider_homepage",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:40:51.272Z",
+          "excerpt": "All the work around meetings, handled.From AI-powered scheduling to automated meeting recaps and follow-ups, get the busywork done with fewer tools and less effort.Sign up with GoogleSign up with MicrosoftSign up with email • No credit card required SchedulingBook meetings with the world’s #1 scheduling toolGiving you complete control and total customization, Calendly is the easiest and most powerful way to find time"
+        },
+        {
+          "url": "https://developer.calendly.com/docs/authentication/creating-an-oauth-app.md",
+          "finalUrl": "https://developer.calendly.com/docs/authentication/creating-an-oauth-app.md",
+          "title": "Creating an OAuth app",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:40:53.490Z",
+          "excerpt": "> Calendly developer docs. For page Markdown, append .md to any URL. > Index: https://developer.calendly.com/llms.txt > API catalog: https://developer.calendly.com/.well-known/api-catalog > OpenAPI: https://developer.calendly.com/openapi/calendly-api.yaml > OAuth authorization server: https://calendly.com/.well-known/oauth-authorization-server > MCP protected resource: https://mcp.calendly.com/.well-known/oauth-prote"
+        },
+        {
+          "url": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/post-oauth-refresh-token.md",
+          "finalUrl": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/post-oauth-refresh-token.md",
+          "title": "Get Access Token",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:40:53.490Z",
+          "excerpt": "> Calendly developer docs. For page Markdown, append .md to any URL. > Index: https://developer.calendly.com/llms.txt > API catalog: https://developer.calendly.com/.well-known/api-catalog > OpenAPI: https://developer.calendly.com/openapi/calendly-api.yaml > OAuth authorization server: https://calendly.com/.well-known/oauth-authorization-server > MCP protected resource: https://mcp.calendly.com/.well-known/oauth-prote"
+        },
+        {
+          "url": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/get-oauth-authorize.md",
+          "finalUrl": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/get-oauth-authorize.md",
+          "title": "Get Authorization Code",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:40:53.490Z",
+          "excerpt": "> Calendly developer docs. For page Markdown, append .md to any URL. > Index: https://developer.calendly.com/llms.txt > API catalog: https://developer.calendly.com/.well-known/api-catalog > OpenAPI: https://developer.calendly.com/openapi/calendly-api.yaml > OAuth authorization server: https://calendly.com/.well-known/oauth-authorization-server > MCP protected resource: https://mcp.calendly.com/.well-known/oauth-prote"
+        },
+        {
+          "url": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/post-oauth-introspect.md",
+          "finalUrl": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/post-oauth-introspect.md",
+          "title": "Introspect Access/Refresh Token",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:40:53.490Z",
+          "excerpt": "> Calendly developer docs. For page Markdown, append .md to any URL. > Index: https://developer.calendly.com/llms.txt > API catalog: https://developer.calendly.com/.well-known/api-catalog > OpenAPI: https://developer.calendly.com/openapi/calendly-api.yaml > OAuth authorization server: https://calendly.com/.well-known/oauth-authorization-server > MCP protected resource: https://mcp.calendly.com/.well-known/oauth-prote"
+        },
+        {
+          "url": "https://developer.calendly.com/docs/authentication/scopes.md",
+          "finalUrl": "https://developer.calendly.com/docs/authentication/scopes.md",
+          "title": "Authorization Scopes",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:40:53.490Z",
+          "excerpt": "> Calendly developer docs. For page Markdown, append .md to any URL. > Index: https://developer.calendly.com/llms.txt > API catalog: https://developer.calendly.com/.well-known/api-catalog > OpenAPI: https://developer.calendly.com/openapi/calendly-api.yaml > OAuth authorization server: https://calendly.com/.well-known/oauth-authorization-server > MCP protected resource: https://mcp.calendly.com/.well-known/oauth-prote"
+        },
+        {
+          "url": "https://developer.calendly.com/",
+          "finalUrl": "https://developer.calendly.com/",
+          "title": "https://developer.calendly.com/",
+          "category": "registration_portal",
+          "status": "fetched",
+          "httpStatus": 307,
+          "redirectTarget": "https://developer.calendly.com/docs/getting-started/overview",
+          "checkedAt": "2026-12-06T07:40:53.810Z",
+          "excerpt": "HTTP 307 redirect to https://developer.calendly.com/docs/getting-started/overview"
+        }
+      ]
+    },
+    {
+      "id": "craigslist-0db737",
+      "kind": "live",
+      "providerName": "Craigslist",
+      "providerDomain": "craigslist.org",
+      "providerWebsite": "https://www.craigslist.org",
+      "summary": "Craigslist is not listed in Composio's OAuth managed-auth catalog, and no public third-party OAuth app registration or developer API documentation was verified on the fetched official Craigslist homepage. Because third-party OAuth support could not be confirmed, you cannot currently verify whether you can register an OAuth app or use Composio managed auth for an AI agent to post and read listings on behalf of users.",
+      "createdAt": "2026-12-06T07:42:04.854Z",
+      "updatedAt": "2026-12-06T07:42:04.854Z",
+      "recommendedRoute": "unverified",
+      "routeLabel": "Public OAuth registration could not be verified",
+      "immediateNextAction": "Check Craigslist's account settings and the help, faq, abuse, and legal pages linked from craigslist.org, or contact Craigslist support directly to confirm whether third-party OAuth app registration or partner API access exists.",
+      "routeReasoning": "No official provider OAuth documentation pages could be fetched and verified live (and the provider was not verified in Composio’s managed-auth directory). Do not rely on assumed setup steps until official docs are verified.",
+      "composioStatus": {
+        "status": "not_listed",
+        "directoryUrl": "https://docs.composio.dev/toolkits/managed-auth",
+        "checkedAt": "2026-12-06T07:40:51.272Z",
+        "note": "\"Craigslist\" was not found in Composio's OAuth managed-auth catalog (checked both the Composio-managed and Bring-your-own OAuth tables). If this provider supports OAuth, you will need to register your own OAuth app or verify custom auth support."
+      },
+      "socialLoginCheck": {
+        "thirdPartyOAuthVerified": false,
+        "onlyConsumerSocialLoginDetected": false,
+        "summary": "The fetched Craigslist homepage shows general site links including post, my account, and help, faq, abuse, legal, with no consumer-social-login-only signal detected and no verified third-party OAuth app registration documentation.",
+        "evidence": {
+          "sourceUrl": "https://www.craigslist.org",
+          "sourceTitle": "craigslist: singapore jobs, apartments, for sale, services, community, and events",
+          "dateChecked": "2026-12-06",
+          "verificationMethod": "documented",
+          "excerpt": "new posting my account ... help, faq, abuse, legal"
+        }
+      },
+      "followUpQuestion": {
+        "question": "Since public OAuth registration for Craigslist could not be verified, how do you want to prioritize this integration?",
+        "context": "Craigslist is absent from Composio's managed-auth catalog and no public OAuth documentation was found. Your product decision determines whether the team investigates direct provider approval or pivots to verified platforms.",
+        "defaultOptionId": "verify_directly",
+        "options": [
+          {
+            "id": "verify_directly",
+            "label": "Craigslist is required — verify directly with Craigslist",
+            "description": "Keep Craigslist in scope and have the developer inspect account settings, legal/FAQ pages, and contact Craigslist support to confirm whether partner API or OAuth access exists.",
+            "recommendedRoute": "unverified",
+            "routeLabel": "Public OAuth registration could not be verified",
+            "immediateNextAction": "Review Craigslist's my account and help, faq, abuse, legal pages and contact Craigslist support to ask if third-party OAuth or partner posting access is available.",
+            "routeReasoning": "Public OAuth could not be verified from fetched sources, so direct verification with Craigslist is required before engineering can implement an integration.",
+            "additionalPrerequisites": [
+              "Confirm Craigslist legal and abuse policies permit automated user-authorized posting and reading",
+              "Obtain confirmation from Craigslist support on whether partner approval is required"
+            ]
+          },
+          {
+            "id": "evaluate_alternatives",
+            "label": "Flexible on provider — check verified alternatives in Composio",
+            "description": "Pause Craigslist integration until official API/OAuth support is confirmed, and review Composio's managed-auth catalog for alternative platforms with verified OAuth.",
+            "recommendedRoute": "unverified",
+            "routeLabel": "Public OAuth registration could not be verified",
+            "immediateNextAction": "Check Composio's managed-auth directory for alternative marketplace or listings providers that already have verified OAuth support.",
+            "routeReasoning": "Because Craigslist is not in Composio's catalog and has no verified public OAuth flow, evaluating verified alternatives avoids an unconfirmed dependency.",
+            "additionalPrerequisites": [
+              "Confirm product scope permits launching with an alternative listings provider instead of Craigslist"
+            ]
+          }
+        ]
+      },
+      "prerequisites": [
+        {
+          "text": "Confirm whether Craigslist offers any third-party OAuth, API, or partner posting access since Craigslist is not in Composio's OAuth managed-auth catalog.",
+          "actor": "developer",
+          "required": true,
+          "evidence": {
+            "sourceUrl": "https://docs.composio.dev/toolkits/managed-auth",
+            "sourceTitle": "Composio Managed OAuth Apps Directory",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "\"Craigslist\" was not found in Composio's OAuth managed-auth catalog (checked both the Composio-managed and Bring-your-own OAuth tables)."
+          }
+        },
+        {
+          "text": "Review Craigslist's official help, faq, abuse, and legal pages as well as account settings to verify whether automated posting and reading of listings on behalf of users is permitted.",
+          "actor": "developer",
+          "required": true,
+          "evidence": {
+            "sourceUrl": "https://www.craigslist.org",
+            "sourceTitle": "craigslist: singapore jobs, apartments, for sale, services, community, and events",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "my account ... help, faq, abuse, legal"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "stepNumber": 1,
+          "title": "Review live probe and Composio catalog results",
+          "instruction": "Use the completed agent checks as your baseline: Craigslist is absent from Composio's managed-auth catalog, and the live registration entry point probe found no public third-party OAuth app registration URL from official sources.",
+          "actor": "developer",
+          "directUrl": "https://docs.composio.dev/toolkits/managed-auth",
+          "directUrlLabel": "Composio Managed OAuth Apps Directory",
+          "completionSignal": "Confirmed that neither Composio managed OAuth nor a public OAuth registration entry point is verified.",
+          "verificationMethod": "unverified"
+        },
+        {
+          "stepNumber": 2,
+          "title": "Inspect Craigslist account, FAQ, and legal pages",
+          "instruction": "Open craigslist.org and navigate to my account as well as the help, faq, abuse, and legal links to check whether Craigslist documents any developer API, OAuth registration flow, or restrictions on third-party posting tools.",
+          "actor": "developer",
+          "directUrl": "https://www.craigslist.org",
+          "directUrlLabel": "Craigslist Homepage",
+          "completionSignal": "You have verified from Craigslist's own account and policy pages whether an official integration path or restriction exists.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://www.craigslist.org",
+            "sourceTitle": "craigslist: singapore jobs, apartments, for sale, services, community, and events",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "new posting my account ... help, faq, abuse, legal"
+          }
+        },
+        {
+          "stepNumber": 3,
+          "title": "Verify OAuth or partner availability with Craigslist support",
+          "instruction": "If no self-serve developer registration appears inside your Craigslist account settings or FAQ, contact Craigslist support directly to confirm whether third-party OAuth app registration is available or requires partner approval.",
+          "actor": "developer",
+          "directUrl": "https://www.craigslist.org",
+          "directUrlLabel": "Craigslist Homepage",
+          "completionSignal": "Written confirmation from Craigslist support regarding whether third-party OAuth or partner API access is supported for your use case.",
+          "verificationMethod": "unverified"
+        }
+      ],
+      "agentProbe": {
+        "status": "not_applicable",
+        "observedFields": [],
+        "agentPreparedItems": [
+          "Checked Composio managed-auth catalog and official provider pages.",
+          "Checked Composio's managed-auth catalog (both Composio-managed and Bring-your-own OAuth tables) and confirmed Craigslist is not listed.",
+          "Fetched the official Craigslist homepage and checked for public third-party OAuth registration links and consumer-social-login-only signals.",
+          "Ran the live registration entry point probe and documented that no public OAuth registration URL could be verified."
+        ],
+        "stoppedReason": "No public third-party OAuth app registration entry point URL could be confirmed from official sources.",
+        "developerNextAction": "Verify directly in the provider’s account settings or developer support whether third-party OAuth app registration is available publicly or requires partner approval.",
+        "checkedAt": "2026-12-06T07:42:04.854Z"
+      },
+      "effortAndTimeline": {
+        "handsOnRange": "Unverified (cannot be estimated without verified OAuth or API docs)",
+        "handsOnBasis": "No public third-party OAuth registration steps, endpoints, or developer documentation were found in the fetched official homepage or Composio's managed-auth catalog.",
+        "approvalWaitStatus": "timeline_unverified",
+        "approvalWaitText": "Timeline unverified",
+        "approvalWaitBasis": "No official Craigslist OAuth app review or partner approval documentation was found in the fetched sources, so review requirements and timelines remain unverified."
+      },
+      "blockers": [
+        {
+          "title": "No verified public OAuth app registration entry point",
+          "description": "The live registration entry point probe stopped because no public third-party OAuth app registration URL could be confirmed from official Craigslist sources.",
+          "actor": "developer",
+          "nextAction": "Verify directly in Craigslist account settings or via Craigslist support whether third-party OAuth app registration is available publicly or requires partner approval."
+        },
+        {
+          "title": "Not listed in Composio Managed Auth catalog",
+          "description": "Craigslist was not found in Composio's OAuth managed-auth catalog across both the Composio-managed and Bring-your-own OAuth tables.",
+          "actor": "developer",
+          "nextAction": "Confirm whether Craigslist supports OAuth or custom authentication at all before planning any Composio custom auth or direct integration work.",
+          "evidence": {
+            "sourceUrl": "https://docs.composio.dev/toolkits/managed-auth",
+            "sourceTitle": "Composio Managed OAuth Apps Directory",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "\"Craigslist\" was not found in Composio's OAuth managed-auth catalog (checked both the Composio-managed and Bring-your-own OAuth tables)."
+          }
+        }
+      ],
+      "missingFacts": [
+        {
+          "fact": "Whether Craigslist provides any public or partner third-party OAuth app registration or posting API",
+          "whyItMatters": "Determines whether an AI agent can obtain authorized access to post and read listings on behalf of users.",
+          "whereToResolve": "Craigslist account settings, help/FAQ pages, or Craigslist support",
+          "resolveUrl": "https://www.craigslist.org"
+        },
+        {
+          "fact": "OAuth endpoints, scopes, required registration fields, and custom auth requirements (if OAuth exists)",
+          "whyItMatters": "Required before any OAuth app registration or custom integration implementation can begin.",
+          "whereToResolve": "Official Craigslist developer documentation or partner onboarding materials, if available",
+          "resolveUrl": "https://www.craigslist.org"
+        },
+        {
+          "fact": "Legal, abuse, and terms-of-use rules covering AI agents posting or reading listings",
+          "whyItMatters": "Policy restrictions could block automated posting or reading even if technical workflows are explored.",
+          "whereToResolve": "Craigslist help, faq, abuse, and legal links on the homepage",
+          "resolveUrl": "https://www.craigslist.org"
+        },
+        {
+          "fact": "Whether partner approval is required and how long review takes",
+          "whyItMatters": "External partner approval could delay launch by an unknown duration.",
+          "whereToResolve": "Craigslist developer or partner support",
+          "resolveUrl": "https://www.craigslist.org"
+        }
+      ],
+      "sourceWarnings": [],
+      "sourcesChecked": [
+        {
+          "url": "https://docs.composio.dev/toolkits/managed-auth",
+          "finalUrl": "https://docs.composio.dev/toolkits/managed-auth.md",
+          "title": "Composio Managed OAuth Apps Directory",
+          "category": "composio_directory",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:40:51.272Z",
+          "excerpt": "Loaded 139 Composio-managed OAuth toolkits and 143 Bring-your-own OAuth toolkits from Composio's live managed-auth directory."
+        },
+        {
+          "url": "https://www.craigslist.org",
+          "finalUrl": "https://www.craigslist.org/area/singapore",
+          "title": "craigslist: singapore jobs, apartments, for sale, services, community, and events",
+          "category": "provider_homepage",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:41:59.627Z",
+          "excerpt": "CL singapore post account favorites hidden CL singapore ... new posting my account singapore craigslist sg post an ad event calendar S M T W T F S 29 30 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 help, faq, abuse, legal avoid scams & fraud personal safety tips about craigslist best-of-craigslist what's new system status craigslist charitable 🌎🐮🐷🐔🐟 craig newmarkphilanthropies community a"
+        }
+      ]
+    },
+    {
+      "id": "calendly-57fd94",
+      "kind": "live",
+      "providerName": "Calendly",
+      "providerDomain": "calendly.com",
+      "providerWebsite": "https://calendly.com",
+      "summary": "Calendly requires developers to register their own OAuth applications via the Calendly Developer Portal to access the API. The integration uses an OAuth 2.0 authorization code flow with required Proof Key for Code Exchange (PKCE) implementation. The process involves creating an app in the portal, selecting scopes, and exchanging an authorization code for an access token.",
+      "createdAt": "2026-12-06T07:42:49.516Z",
+      "updatedAt": "2026-12-06T07:42:49.516Z",
+      "recommendedRoute": "unverified",
+      "routeLabel": "Manual OAuth app registration required",
+      "immediateNextAction": "Navigate to https://developer.calendly.com/login and sign in to access the Developer Portal to register your OAuth application.",
+      "routeReasoning": "Calendly explicitly requires the creation of an OAuth app via their developer interface to obtain a Client ID, Client Secret, and Webhook Signing Key, which are necessary for the required PKCE-based authorization flow.",
+      "composioStatus": {
+        "status": "unverified",
+        "directoryUrl": "https://docs.composio.dev/toolkits/managed-auth",
+        "checkedAt": "2026-12-06T07:42:47.867Z",
+        "note": "Could not verify whether Composio offers a managed OAuth app because the Composio managed-auth directory could not be fetched.",
+        "errorReason": "Simulated source unavailability matched \"docs.composio.dev\" (HTTP 503)."
+      },
+      "socialLoginCheck": {
+        "thirdPartyOAuthVerified": true,
+        "onlyConsumerSocialLoginDetected": false,
+        "summary": "Calendly provides a dedicated developer portal at developer.calendly.com for registering OAuth applications, separate from the consumer-facing sign-in process.",
+        "evidence": {
+          "sourceUrl": "https://developer.calendly.com/docs/authentication/creating-an-oauth-app.md",
+          "sourceTitle": "Creating an OAuth app",
+          "dateChecked": "2026-12-06",
+          "verificationMethod": "documented",
+          "excerpt": "Open Developer tools. In Calendly, open the Profile menu and select Developer. On the OAuth apps tab, select Create OAuth app."
+        }
+      },
+      "followUpQuestion": {
+        "question": "How will your integration primarily be used?",
+        "context": "The architectural requirements change depending on whether you are building a tool for personal use or for third-party customers.",
+        "defaultOptionId": "internal_use",
+        "options": [
+          {
+            "id": "internal_use",
+            "label": "Internal/Personal Tools",
+            "description": "Building for your own Calendly account.",
+            "recommendedRoute": "unverified",
+            "routeLabel": "Standard OAuth flow",
+            "immediateNextAction": "Proceed with standard registration.",
+            "routeReasoning": "Standard PKCE flow is sufficient.",
+            "additionalPrerequisites": [
+              "Your own Calendly account"
+            ]
+          },
+          {
+            "id": "multi_tenant",
+            "label": "Public/SaaS Integration",
+            "description": "Building for other Calendly users to install.",
+            "recommendedRoute": "unverified",
+            "routeLabel": "Multi-tenant OAuth flow",
+            "immediateNextAction": "Implement robust token management and handle multi-user database storage.",
+            "routeReasoning": "Requires secure storage for refresh tokens per user and proper scope management.",
+            "additionalPrerequisites": [
+              "Production redirect URI",
+              "Secure storage for multi-user credentials"
+            ]
+          }
+        ]
+      },
+      "prerequisites": [
+        {
+          "text": "A valid Calendly account to access the Developer Portal.",
+          "actor": "developer",
+          "required": true,
+          "evidence": {
+            "sourceUrl": "https://developer.calendly.com/docs/authentication/creating-an-oauth-app.md",
+            "sourceTitle": "Creating an OAuth app",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "Log in to Calendly, or sign up for a Calendly account."
+          }
+        }
+      ],
+      "steps": [
+        {
+          "stepNumber": 1,
+          "title": "Register OAuth Application",
+          "instruction": "Access the Developer portal, navigate to the OAuth apps tab, and select 'Create OAuth app'. Define the app name, redirect URI, and environment (Sandbox/Production).",
+          "actor": "developer",
+          "directUrl": "https://developer.calendly.com/app/developer",
+          "directUrlLabel": "Developer tools portal",
+          "completionSignal": "Client ID, Client Secret, and Webhook signing key are generated and displayed.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://developer.calendly.com/docs/authentication/creating-an-oauth-app.md",
+            "sourceTitle": "Creating an OAuth app",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "On the OAuth apps tab, select Create OAuth app. Enter the app details: App name, Redirect URI, Environment type."
+          }
+        },
+        {
+          "stepNumber": 2,
+          "title": "Implement PKCE Flow",
+          "instruction": "Generate a code verifier and code challenge (S256 method), then redirect the user to the Calendly authorization URL.",
+          "actor": "developer",
+          "directUrl": "https://developer.calendly.com/docs/authentication/creating-an-oauth-app.md",
+          "directUrlLabel": "Open official page",
+          "completionSignal": "Application receives an authorization code at the specified redirect URI.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://developer.calendly.com/docs/authentication/creating-an-oauth-app.md",
+            "sourceTitle": "Creating an OAuth app",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "Every OAuth app must use Proof Key for Code Exchange (PKCE) with the S256 method. If the authorization request does not include a code challenge, the request fails."
+          }
+        },
+        {
+          "stepNumber": 3,
+          "title": "Exchange Authorization Code",
+          "instruction": "Send a POST request to https://auth.calendly.com/oauth/token with the authorization code and code verifier to obtain an access token.",
+          "actor": "developer",
+          "directUrl": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/post-oauth-refresh-token.md",
+          "directUrlLabel": "Open official page",
+          "completionSignal": "Access token and refresh token successfully received.",
+          "verificationMethod": "documented",
+          "evidence": {
+            "sourceUrl": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/post-oauth-refresh-token.md",
+            "sourceTitle": "Get Access Token",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "POST https://auth.calendly.com/oauth/token ... Use Access Tokens to access Calendly resources on behalf of an authenticated user."
+          }
+        }
+      ],
+      "agentProbe": {
+        "entryPointUrl": "https://developer.calendly.com/",
+        "status": "stopped_at_signin",
+        "httpStatus": 307,
+        "observedFields": [],
+        "agentPreparedItems": [
+          "Live-probed https://developer.calendly.com/ (HTTP 307).",
+          "Verified portal shell is reachable; sign-in or interactive workspace session is required to create credentials."
+        ],
+        "stoppedReason": "Portal page loaded (HTTP 307), but interactive OAuth app creation requires signing into an authenticated developer/admin account.",
+        "developerNextAction": "Sign in at https://developer.calendly.com/ and create the OAuth app using the prepared checklist below.",
+        "checkedAt": "2026-12-06T07:42:49.240Z"
+      },
+      "effortAndTimeline": {
+        "handsOnRange": "1-2 hours",
+        "handsOnBasis": "Manual registration, PKCE implementation logic, and backend token exchange setup.",
+        "approvalWaitStatus": "no_review_required",
+        "approvalWaitText": "Self-serve registration allows instant access to client credentials upon app creation.",
+        "approvalWaitBasis": "Documentation describes a standard self-serve creation process without mention of an approval queue.",
+        "approvalWaitEvidence": {
+          "sourceUrl": "https://developer.calendly.com/docs/authentication/creating-an-oauth-app.md",
+          "sourceTitle": "Creating an OAuth app",
+          "dateChecked": "2026-12-06",
+          "verificationMethod": "documented",
+          "excerpt": "Select Create. After you create the app, Calendly shows these values: Client ID, Client secret, Webhook signing key."
+        }
+      },
+      "blockers": [
+        {
+          "title": "Securing Credentials",
+          "description": "Client secret and webhook signing key are only shown once during registration.",
+          "actor": "developer",
+          "nextAction": "Ensure credentials are saved securely in a vault immediately upon creation.",
+          "evidence": {
+            "sourceUrl": "https://developer.calendly.com/docs/authentication/creating-an-oauth-app.md",
+            "sourceTitle": "Creating an OAuth app",
+            "dateChecked": "2026-12-06",
+            "verificationMethod": "documented",
+            "excerpt": "Copy all three values and store them securely before you leave this screen. You cannot view the client secret or the webhook signing key again."
+          }
+        }
+      ],
+      "missingFacts": [
+        {
+          "fact": "Composio-managed OAuth availability could not be verified live",
+          "whyItMatters": "Determines whether you can skip registering your own OAuth app entirely using Composio’s managed credentials.",
+          "whereToResolve": "Open Composio’s Managed OAuth directory once reachable and check whether this provider is listed.",
+          "resolveUrl": "https://docs.composio.dev/toolkits/managed-auth"
+        },
+        {
+          "fact": "Explicit rate limit documentation beyond '8 tokens per minute'.",
+          "whyItMatters": "Crucial for planning robust integrations and handling concurrency.",
+          "whereToResolve": "Review the full API documentation or FAQ page.",
+          "resolveUrl": "https://developer.calendly.com/docs/getting-started/frequently-asked-questions"
+        }
+      ],
+      "sourceWarnings": [
+        {
+          "url": "https://docs.composio.dev/toolkits/managed-auth",
+          "reason": "Simulated source unavailability matched \"docs.composio.dev\" (HTTP 503).",
+          "impact": "Composio managed-auth availability could not be verified live; treat managed vs BYO routing as provisional until docs.composio.dev is checked."
+        }
+      ],
+      "sourcesChecked": [
+        {
+          "url": "https://docs.composio.dev/toolkits/managed-auth",
+          "finalUrl": "https://docs.composio.dev/toolkits/managed-auth.md",
+          "title": "Composio Managed OAuth Apps Directory",
+          "category": "composio_directory",
+          "status": "simulated_unavailable",
+          "httpStatus": 503,
+          "checkedAt": "2026-12-06T07:42:47.867Z",
+          "errorReason": "Simulated source unavailability matched \"docs.composio.dev\" (HTTP 503)."
+        },
+        {
+          "url": "https://calendly.com",
+          "finalUrl": "https://calendly.com",
+          "title": "Meeting Scheduling Software and AI Meeting Tools | Calendly",
+          "category": "provider_homepage",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:42:47.867Z",
+          "excerpt": "All the work around meetings, handled.From AI-powered scheduling to automated meeting recaps and follow-ups, get the busywork done with fewer tools and less effort.Sign up with GoogleSign up with MicrosoftSign up with email • No credit card required SchedulingBook meetings with the world’s #1 scheduling toolGiving you complete control and total customization, Calendly is the easiest and most powerful way to find time"
+        },
+        {
+          "url": "https://developer.calendly.com/docs/authentication/creating-an-oauth-app.md",
+          "finalUrl": "https://developer.calendly.com/docs/authentication/creating-an-oauth-app.md",
+          "title": "Creating an OAuth app",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:42:48.890Z",
+          "excerpt": "> Calendly developer docs. For page Markdown, append .md to any URL. > Index: https://developer.calendly.com/llms.txt > API catalog: https://developer.calendly.com/.well-known/api-catalog > OpenAPI: https://developer.calendly.com/openapi/calendly-api.yaml > OAuth authorization server: https://calendly.com/.well-known/oauth-authorization-server > MCP protected resource: https://mcp.calendly.com/.well-known/oauth-prote"
+        },
+        {
+          "url": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/post-oauth-refresh-token.md",
+          "finalUrl": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/post-oauth-refresh-token.md",
+          "title": "Get Access Token",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:42:48.890Z",
+          "excerpt": "> Calendly developer docs. For page Markdown, append .md to any URL. > Index: https://developer.calendly.com/llms.txt > API catalog: https://developer.calendly.com/.well-known/api-catalog > OpenAPI: https://developer.calendly.com/openapi/calendly-api.yaml > OAuth authorization server: https://calendly.com/.well-known/oauth-authorization-server > MCP protected resource: https://mcp.calendly.com/.well-known/oauth-prote"
+        },
+        {
+          "url": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/get-oauth-authorize.md",
+          "finalUrl": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/get-oauth-authorize.md",
+          "title": "Get Authorization Code",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:42:48.890Z",
+          "excerpt": "> Calendly developer docs. For page Markdown, append .md to any URL. > Index: https://developer.calendly.com/llms.txt > API catalog: https://developer.calendly.com/.well-known/api-catalog > OpenAPI: https://developer.calendly.com/openapi/calendly-api.yaml > OAuth authorization server: https://calendly.com/.well-known/oauth-authorization-server > MCP protected resource: https://mcp.calendly.com/.well-known/oauth-prote"
+        },
+        {
+          "url": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/post-oauth-introspect.md",
+          "finalUrl": "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/post-oauth-introspect.md",
+          "title": "Introspect Access/Refresh Token",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:42:48.890Z",
+          "excerpt": "> Calendly developer docs. For page Markdown, append .md to any URL. > Index: https://developer.calendly.com/llms.txt > API catalog: https://developer.calendly.com/.well-known/api-catalog > OpenAPI: https://developer.calendly.com/openapi/calendly-api.yaml > OAuth authorization server: https://calendly.com/.well-known/oauth-authorization-server > MCP protected resource: https://mcp.calendly.com/.well-known/oauth-prote"
+        },
+        {
+          "url": "https://developer.calendly.com/docs/authentication/scopes.md",
+          "finalUrl": "https://developer.calendly.com/docs/authentication/scopes.md",
+          "title": "Authorization Scopes",
+          "category": "provider_docs",
+          "status": "fetched",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-06T07:42:48.890Z",
+          "excerpt": "> Calendly developer docs. For page Markdown, append .md to any URL. > Index: https://developer.calendly.com/llms.txt > API catalog: https://developer.calendly.com/.well-known/api-catalog > OpenAPI: https://developer.calendly.com/openapi/calendly-api.yaml > OAuth authorization server: https://calendly.com/.well-known/oauth-authorization-server > MCP protected resource: https://mcp.calendly.com/.well-known/oauth-prote"
+        },
+        {
+          "url": "https://developer.calendly.com/",
+          "finalUrl": "https://developer.calendly.com/",
+          "title": "https://developer.calendly.com/",
+          "category": "registration_portal",
+          "status": "fetched",
+          "httpStatus": 307,
+          "redirectTarget": "https://developer.calendly.com/docs/getting-started/overview",
+          "checkedAt": "2026-12-06T07:42:49.240Z",
+          "excerpt": "HTTP 307 redirect to https://developer.calendly.com/docs/getting-started/overview"
+        }
+      ],
+      "simulatedUnavailablePatterns": [
+        "docs.composio.dev"
+      ]
+    }
+  ]
+}
