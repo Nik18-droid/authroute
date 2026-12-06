@@ -210,6 +210,33 @@ export function GuidePage({
   const effectiveApprovalWait =
     activeScenario?.approvalWaitOverride || guide.effortAndTimeline.approvalWaitText;
 
+  const domain = guide.providerDomain.toLowerCase().replace(/^www./, '');
+  const approvalHelp = effectiveRoute !== 'unverified' ? ({
+    'linear.app': {
+      approval: 'If this paid workspace requires third-party app approval, request it during installation. A workspace admin reviews it on non-Enterprise paid plans; an Enterprise workspace owner reviews it on Enterprise.',
+      approvalUrl: 'https://linear.app/docs/third-party-application-approvals',
+      test: 'After connecting a test workspace, run Composio’s read-only Get teams action. Check that the expected test team appears.',
+      testUrl: 'https://docs.composio.dev/toolkits/linear',
+    },
+    'slack.com': {
+      approval: 'If app approval is turned on, request the app from the workspace’s approvers. This is separate from Slack Marketplace review.',
+      approvalUrl: 'https://slack.com/help/articles/360024269514-Manage-app-requests-for-your-workspace',
+      test: 'On a test connection, use Slack’s auth.test method. Check for ok: true and the expected workspace and identity. This checks identity, not channel or write permissions.',
+      testUrl: 'https://docs.slack.dev/reference/methods/auth.test/',
+    },
+    'github.com': {
+      approval: 'For OAuth apps, if the organization restricts access, request approval from an organization owner. If you chose a GitHub App instead, check who can install it and which repositories it can access.',
+      approvalUrl: 'https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/limiting-oauth-app-and-github-app-access-requests-and-installations',
+      test: 'With a test connection, use Get a repository to read the expected test repository’s metadata. Check the returned owner and repository name. This does not verify write access.',
+      testUrl: 'https://docs.composio.dev/toolkits/github',
+    },
+  } as Record<string, { approval: string; approvalUrl: string; test: string; testUrl: string }>)[domain] : undefined;
+
+  const isManagedRoute = effectiveRoute === 'composio_managed';
+  const selectedRouteDiffers = effectiveRoute !== guide.recommendedRoute;
+  const separateBaseSteps = isManagedRoute || selectedRouteDiffers;
+  const nextActionChecked = effectiveNextActionEvidence?.verificationMethod === 'documented' ||
+    effectiveNextActionEvidence?.verificationMethod === 'tested';
   const routeTone = getRouteToneClasses(effectiveRoute);
   const websiteHref = getSafeHref(guide.providerWebsite);
   const composioDirHref = getSafeHref(guide.composioStatus.directoryUrl);
@@ -369,10 +396,51 @@ export function GuidePage({
           </p>
         </div>
 
+        {(effectiveRoute === 'composio_managed' || effectiveRoute === 'register_own_app') && (
+          <section aria-labelledby="auth-ownership" className="rounded-lg border border-slate-200 p-5 space-y-3">
+            <h3 id="auth-ownership" className="text-sm font-bold text-slate-900">What Composio handles / What you still own</h3>
+            <dl className="grid gap-4 text-sm leading-relaxed text-slate-700 sm:grid-cols-2">
+              <div><dt className="font-semibold">Composio</dt><dd>{effectiveRoute === 'composio_managed' ? 'Registers and maintains the managed OAuth app, and stores and refreshes connected-account tokens.' : 'If you use your own OAuth app through Composio, Composio still stores and refreshes connected-account tokens.'}</dd></div>
+              <div><dt className="font-semibold">Developer</dt><dd>{effectiveRoute === 'composio_managed' ? 'Check that the managed app’s permissions fit your use case. Test your intended action with a test account.' : 'Register and maintain your app, configure callback URLs and permissions, and handle any required provider review. Test your intended action.'}</dd></div>
+            </dl>
+            <a href="https://docs.composio.dev/docs/authentication/custom-app-vs-managed-app" target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-blue-700 underline underline-offset-2">Composio: managed vs. custom auth</a>
+          </section>
+        )}
+
+        <section aria-labelledby="approval-first-test" className="rounded-lg border border-slate-200 p-5 space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 id="approval-first-test" className="text-sm font-bold text-slate-900">Approval &amp; first test</h3>
+            <span className="text-xs font-medium text-slate-600">{approvalHelp ? 'Suggested test · Not run by AuthRoute' : 'Provider-specific details unverified'}</span>
+          </div>
+          <dl className="grid gap-4 text-sm leading-relaxed text-slate-700 sm:grid-cols-2">
+            <div>
+              <dt className="font-semibold">Who may need to approve</dt>
+              <dd>{approvalHelp ? approvalHelp.approval : 'No app-specific approval guidance is confirmed in this section. Check the provider’s policy and the target workspace’s settings.'}
+                {approvalHelp && <a href={approvalHelp.approvalUrl} target="_blank" rel="noopener noreferrer" className="mt-1 block w-fit font-medium text-blue-700 underline underline-offset-2">Official approval guidance</a>}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-semibold">How to know it worked</dt>
+              <dd>{approvalHelp ? approvalHelp.test : 'No provider-specific test is confirmed here. Once the route and permissions are confirmed, choose a documented read-only action in a test account and check the result.'}
+                {approvalHelp && <a href={approvalHelp.testUrl} target="_blank" rel="noopener noreferrer" className="mt-1 block w-fit font-medium text-blue-700 underline underline-offset-2">Official test reference</a>}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" aria-label="Evidence for the selected route">
+          <span className="font-semibold text-slate-900">What to confirm before proceeding: </span>
+          {!nextActionChecked
+            ? 'The first action is unverified. Confirm it in the linked official documentation before starting setup.'
+            : isManagedRoute
+              ? 'The first action is sourced. Check that the managed permissions fit your intended action and whether the target workspace requires approval. A documented route is not proof that a connection succeeded.'
+              : 'The first action is sourced. Before committing to a launch date, check which approval applies to this route and whether the provider publishes a review timeline.'}
+        </div>
+
         {guide.evidenceGate && (
           <p className="text-xs text-slate-600">
             Evidence check: {guide.evidenceGate.claimsPassed} of {guide.evidenceGate.claimsChecked} important claims
-            passed (excerpt found word for word on the cited page
+            passed across the guide, including any alternate-route material (excerpt found word for word on the cited page
             {guide.evidenceGate.supportCheck === 'model'
               ? ' and confirmed to support the claim by an automated check'
               : guide.evidenceGate.supportCheck === 'human'
@@ -530,23 +598,23 @@ export function GuidePage({
                 Hands-on setup:{' '}
               </span>
               <span className="font-mono text-xs font-semibold tabular-nums text-slate-900">
-                {guide.effortAndTimeline.handsOnRange}
+                {isManagedRoute ? 'Not independently timed' : guide.effortAndTimeline.handsOnRange}
               </span>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                {guide.effortAndTimeline.handsOnBasis}
+                {isManagedRoute ? 'Depends on the auth configuration and test account. Workspace approval is separate.' : guide.effortAndTimeline.handsOnBasis}
               </p>
             </div>
             <div className="pt-1">
               <span className="text-xs font-semibold text-slate-700">
-                External approval wait:{' '}
+                {isManagedRoute ? 'Workspace approval:' : 'External approval wait:'}{' '}
               </span>
               <span className="text-xs font-semibold text-slate-900">
-                {effectiveApprovalWait}
+                {isManagedRoute ? 'Depends on the workspace' : effectiveApprovalWait}
               </span>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                {guide.effortAndTimeline.approvalWaitBasis}
+                {isManagedRoute ? 'No separate provider app review for using the managed credentials. Any workspace approval and its timing depend on the customer’s policy.' : guide.effortAndTimeline.approvalWaitBasis}
               </p>
-              <EvidenceLine evidence={guide.effortAndTimeline.approvalWaitEvidence} />
+              {!isManagedRoute && <EvidenceLine evidence={guide.effortAndTimeline.approvalWaitEvidence} />}
             </div>
           </div>
 
@@ -599,7 +667,10 @@ export function GuidePage({
               01. Prerequisites &amp; Who Needs to Act
             </h2>
             <div className="divide-y divide-slate-100">
-              {guide.prerequisites.map((pre, idx) => (
+              {isManagedRoute && (
+                <p className="pb-3 text-sm text-slate-700">Use a test account for the intended workspace. Confirm the managed permissions cover the action you need and check the workspace’s app approval policy. You do not need to register your own OAuth app for this route.</p>
+              )}
+              {!separateBaseSteps && guide.prerequisites.map((pre, idx) => (
                 <div key={idx} className="py-3.5 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500 mb-1">
                     <span className="font-semibold text-slate-900">
@@ -641,7 +712,34 @@ export function GuidePage({
               </span>
             </div>
 
-            {guide.steps.length === 0 ? (
+            {separateBaseSteps && (
+              <ol className="list-decimal space-y-3 pl-5 text-sm text-slate-700" aria-label="Steps for the selected route">
+                <li><span className="font-semibold text-slate-900">{isManagedRoute ? 'Start with managed auth.' : 'Start with the selected route.'}</span>{' '}{effectiveNextAction}
+                  <EvidenceLine evidence={effectiveNextActionEvidence} fallbackLabel="First action unverified. Confirm it in official documentation before acting." />
+                </li>
+                {isManagedRoute && (
+                  <>
+                    <li><span className="font-semibold text-slate-900">Complete the connection in a test account.</span>{' '}If the workspace blocks installation, follow its approval process before continuing.</li>
+                    <li><span className="font-semibold text-slate-900">Verify a read-only action.</span>{' '}{approvalHelp?.test || 'Choose a documented read-only action that matches your use case and confirm the result in the intended test account.'}{' '}AuthRoute has not run this test.</li>
+                  </>
+                )}
+              </ol>
+            )}
+            {separateBaseSteps && guide.steps.length > 0 && (
+              <details className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+                <summary className="cursor-pointer font-medium">Reference: original setup research, may include another route</summary>
+                <p className="mt-2 text-xs text-slate-600">These steps are not the checklist for the selected route. Only use instructions that match the route and provider policy you verified.</p>
+                <ol className="mt-3 list-decimal space-y-3 pl-5">
+                  {guide.steps.map((step) => (
+                    <li key={step.stepNumber}>
+                      <p className="font-medium text-slate-900">{step.title}</p><p>{step.instruction}</p>
+                      <EvidenceLine evidence={step.evidence} fallbackLabel="Unverified reference." />
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
+            {!separateBaseSteps && (guide.steps.length === 0 ? (
               <p className="text-sm text-slate-600">
                 No verified self-serve OAuth registration steps could be confirmed from official sources. See Missing Facts and Agent Handoff for next steps.
               </p>
@@ -710,7 +808,7 @@ export function GuidePage({
                   );
                 })}
               </ol>
-            )}
+            ))}
           </section>
 
           {/* 03. Likely Blockers & Next Practical Action */}
@@ -874,7 +972,7 @@ export function GuidePage({
                 Where you must take over
               </h3>
               <p className="text-xs leading-relaxed text-slate-700">
-                {guide.agentProbe.developerNextAction}
+                {isManagedRoute ? 'Finish the managed connection with a test account, obtain workspace approval if required, and verify a read-only action. The registration probe above is background research, not a managed setup step.' : guide.agentProbe.developerNextAction}
               </p>
             </div>
           </section>
