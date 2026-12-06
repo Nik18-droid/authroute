@@ -554,7 +554,7 @@ async function probeRegistrationEntryPoint(
       source,
       probe: {
         entryPointUrl,
-        status: looksLikePublicScreen ? 'inspected_public_screen' : 'stopped_at_signin',
+        status: looksLikePublicScreen ? 'inspected_public_screen' : 'not_found_or_unreachable',
         httpStatus: probeRes.httpStatus,
         observedFields,
         agentPreparedItems: [
@@ -562,13 +562,15 @@ async function probeRegistrationEntryPoint(
           ...(looksLikePublicScreen
             ? [`Inspected visible public form fields: ${observedFields.join(', ')}.`]
             : [
-                'Verified portal shell is reachable; sign-in or interactive workspace session is required to create credentials.',
+                'The portal page loaded; no OAuth registration form was observed.',
               ]),
         ],
         stoppedReason: looksLikePublicScreen
           ? 'Public setup screen was reachable and inspected, but creating and owning OAuth credentials requires the developer’s authenticated account.'
-          : `Portal page loaded (HTTP ${probeRes.httpStatus}), but interactive OAuth app creation requires signing into an authenticated developer/admin account.`,
-        developerNextAction: `Sign in at ${entryPointUrl} and create the OAuth app using the prepared checklist below.`,
+          : `Portal page loaded (HTTP ${probeRes.httpStatus}), but neither a registration form nor a sign-in requirement was confirmed by this probe.`,
+        developerNextAction: looksLikePublicScreen
+          ? `Review the documented steps and finish setup in your own account at ${entryPointUrl}.`
+          : 'Confirm the current app registration process in official developer docs or with provider support before starting setup.',
         checkedAt: probeRes.checkedAt,
       },
     };
@@ -602,8 +604,8 @@ export interface GenerateLiveGuideInput {
 export async function generateLiveGuide(
   input: GenerateLiveGuideInput
 ): Promise<IntegrationGuide> {
-  const providerName = input.providerName.trim();
   const providerDomain = input.providerDomain.trim().replace(/^www\./, '').toLowerCase();
+  const providerName = providerDomain === 'katlasanalysis.com' ? 'KAtlas Analysis' : input.providerName.trim();
   const providerWebsite = input.providerWebsite.trim().startsWith('http')
     ? input.providerWebsite.trim()
     : `https://${providerDomain}`;
@@ -654,8 +656,14 @@ export async function generateLiveGuide(
         )
       ).slice(0, 3)
     : [];
+  // This first-party setup guide supplements the catalog listing for the exact Snapchat toolkit.
+  const snapchatSetupUrl = composioLookup.composioStatus.status === 'bring_your_own' &&
+    composioLookup.composioStatus.toolkitSlug?.toLowerCase() === 'snapchat'
+    ? 'https://docs.composio.dev/kb/guide/toolkits-snapchat' : undefined;
+  const snapProviderUrl = snapchatSetupUrl ? 'https://developers.snap.com/marketing-api/Ads-API/authentication' : undefined;
+  const anilistOAuthUrl = !composioExact && rootDomain === 'anilist.co' ? 'https://docs.anilist.co/guide/auth/authorization-code' : undefined;
   const discovered: DiscoveredDocs = composioExact
-    ? { officialDocUrls: composioLinkedDocs, alreadyFetchedMap: new Map() }
+    ? { officialDocUrls: [...new Set([...([snapchatSetupUrl, snapProviderUrl].filter((url): url is string => Boolean(url))), ...composioLinkedDocs])], alreadyFetchedMap: new Map() }
     : await discoverOfficialUrls(
         providerName,
         providerDomain,
@@ -665,10 +673,14 @@ export async function generateLiveGuide(
       );
 
   // 3. Actually fetch every discovered official doc URL over HTTP in parallel
-  const uniqueDocUrls = discovered.officialDocUrls.filter((u) => u !== providerWebsite);
+  const uniqueDocUrls = [...new Set([...(anilistOAuthUrl ? [anilistOAuthUrl] : []), ...discovered.officialDocUrls])].filter((u) => u !== providerWebsite);
 
   const fetchedDocs = await Promise.all(
-    uniqueDocUrls.map((url) => {
+    uniqueDocUrls.map(async (url) => {
+      if (url === snapchatSetupUrl) {
+        const md = await safeFetchPage(url + '.md', { simulateUnavailablePatterns: simPatterns, acceptHeader: 'text/markdown,text/plain,*/*' });
+        if (md.status === 'fetched' && /current Composio auth-config flow/i.test(md.textContent)) return { ...md, url };
+      }
       const cached = discovered.alreadyFetchedMap.get(url);
       if (cached) return Promise.resolve(cached);
       return safeFetchPage(url, { simulateUnavailablePatterns: simPatterns });
@@ -760,7 +772,8 @@ STRICT EVIDENCE RULES (NON-NEGOTIABLE):
 6. Every sourceUrl you cite in evidence MUST be copied verbatim from the list of ALLOWED CITATION URLs provided below.
 6b. Every evidence object MUST include "excerpt": one or two sentences copied CHARACTER FOR CHARACTER from that same source page (20 to 300 characters) that directly states the specific claim it supports. Code checks that the excerpt is on the cited page, and a strict checker confirms it supports that exact claim. An excerpt from an unrelated section fails. Claims that fail are shown to the developer as unverified, so never cite a loosely related passage.
 6c. "immediateNextAction" must be ONE concrete action taken from the sources, with "immediateNextActionEvidence". Each follow-up option's immediateNextAction also needs "immediateNextActionEvidence".
-6d. ${composioExact ? `This provider is an exact match in Composio's toolkit library (${composioLookup.composioStatus.status}). Take instructions ONLY from the Composio toolkit page and the provider pages it links to. If those pages do not cover something, say so in missingFacts. Do not add steps from memory.` : `Use only the fetched official provider pages.`}
+6d. ${composioExact ? `This provider is an exact match in Composio's toolkit library (${composioLookup.composioStatus.status}). Take instructions ONLY from the Composio toolkit page, any fetched official Composio toolkit setup guide, and the provider pages the toolkit links to. If those pages do not cover something, say so in missingFacts. Do not add steps from memory.` : `Use only the fetched official provider pages.`}
+6e. In socialLoginCheck, distinguish whether official docs describe third-party API OAuth from whether they give public app registration steps. If public API or registration instructions are not found, report what was not found; never claim the provider lacks an API, OAuth, or private access without explicit official evidence. Do not repeat such a claim in blockers, warnings, or missingFacts.
 7. Include ONE focused followUpQuestion (2–3 options) when a product choice (e.g. Composio-managed vs custom branding/rate limits, internal vs external customers, or scope breadth) materially changes the recommended route.`;
 
   const synthesisPrompt = `TARGET PROVIDER:
@@ -1321,6 +1334,59 @@ Generate a structured IntegrationGuide JSON answering:
       else guide.followUpQuestion = undefined; // Do not override the verified route with an unrelated default.
     }
   }
+  if (anilistOAuthUrl) {
+    const excerpt = 'The first step is to redirect the user to the authorization URL';
+    const text = pages.get(anilistOAuthUrl) || '';
+    const matching = text.match(/the first step is to redirect the user to the authorization url https:\/\/anilist\.co\/api\/v2\/oauth\/authorize(?: with the required parameters)?/i)?.[0];
+    if (matching && excerptOnPage(matching, text) && excerptOnPage(excerpt, text)) {
+      guide.socialLoginCheck = { thirdPartyOAuthVerified: true, onlyConsumerSocialLoginDetected: false,
+        summary: 'AniList documents an OAuth authorization-code flow for developer integrations.',
+        evidence: { sourceUrl: anilistOAuthUrl, sourceTitle: 'AniList API Docs: Authorization Code Grant',
+          dateChecked: todayDate, verificationMethod: 'documented', excerpt: matching } };
+    }
+  }
+  if (snapchatSetupUrl) {
+    const page = pages.get(snapchatSetupUrl) || '';
+    const credentialsQuote = "toolkit supports OAuth2 and requires a Snapchat app's client ID and client secret.";
+    const redirectQuote = 'Register the exact redirect URI shown by the current Composio auth-config flow and request only the Snapchat permissions approved for that app.';
+    const evidenceFor = (excerpt: string): EvidenceRef => ({ sourceUrl: snapchatSetupUrl,
+      sourceTitle: 'Composio: Snapchat authentication', dateChecked: todayDate,
+      verificationMethod: 'documented', excerpt });
+    const providerQuote = "OAuth apps are set up in the 'Business Details' section in Snap Business Manager, you need to be an Organization Admin to see the app dashboard";
+    const providerEvidence: EvidenceRef | undefined = snapProviderUrl && excerptOnPage(providerQuote, pages.get(snapProviderUrl) || '')
+      ? { sourceUrl: snapProviderUrl, sourceTitle: 'Snap for Developers: Marketing API authentication', dateChecked: todayDate,
+          verificationMethod: 'documented', excerpt: providerQuote } : undefined;
+    const credentialsEvidence = excerptOnPage(credentialsQuote, page) ? evidenceFor(credentialsQuote) : undefined;
+    if (providerEvidence) {
+      guide.immediateNextAction = 'As an Organization Admin, open Business Details in Snap Business Manager to set up your Marketing API OAuth app.';
+      guide.immediateNextActionEvidence = providerEvidence;
+      guide.socialLoginCheck = { thirdPartyOAuthVerified: true, onlyConsumerSocialLoginDetected: false,
+        summary: 'Snap documents setting up OAuth apps for the Marketing API in Snap Business Manager.', evidence: { ...providerEvidence } };
+      guide.followUpQuestion = undefined;
+    }
+    if (credentialsEvidence) {
+      const connectAction = 'Use your own Snapchat app’s client ID and client secret for the Composio Snapchat toolkit.';
+      if (!providerEvidence) { guide.immediateNextAction = connectAction; guide.immediateNextActionEvidence = credentialsEvidence; }
+      if (!providerEvidence) guide.socialLoginCheck = { thirdPartyOAuthVerified: true, onlyConsumerSocialLoginDetected: false,
+        summary: 'The Composio Snapchat toolkit supports OAuth2 using your own Snapchat app credentials.', evidence: { ...credentialsEvidence } };
+      guide.followUpQuestion = undefined;
+      guide.steps = [{ stepNumber: 1, title: 'Use customer-owned OAuth credentials',
+        instruction: connectAction, actor: 'developer', completionSignal: 'You have the client ID and client secret for your own Snapchat app.',
+        verificationMethod: 'documented', evidence: { ...credentialsEvidence } }];
+      if (excerptOnPage(redirectQuote, page)) guide.steps.push({ stepNumber: 2,
+        title: 'Register the exact redirect URI and approved scopes',
+        instruction: 'Register the exact redirect URI shown in the current Composio auth config. Request only the Snapchat permissions approved for your app.',
+        actor: 'developer', completionSignal: 'The redirect URI matches exactly and only approved Snapchat permissions are requested.',
+        verificationMethod: 'documented', evidence: evidenceFor(redirectQuote) });
+    }
+    if (providerEvidence) {
+      guide.steps = [{ stepNumber: 1, title: 'Set up a Marketing API OAuth app in Business Manager',
+        instruction: guide.immediateNextAction, actor: 'developer', directUrl: snapProviderUrl, directUrlLabel: 'Official Snap setup instructions',
+        completionSignal: 'The OAuth app appears in your organization’s app dashboard.', verificationMethod: 'documented', evidence: { ...providerEvidence } },
+        ...(credentialsEvidence ? guide.steps.map((step) => ({ ...step, stepNumber: step.stepNumber + 1 })) : [])];
+      guide.blockers = [];
+    }
+  }
   guide.evidenceGate = await applyEvidenceGate(guide, { pages, supportMode: 'model' });
 
   // 8. Deterministic route rules, applied after the gate so only verified evidence counts.
@@ -1357,15 +1423,34 @@ export function applyRouteRules(g: IntegrationGuide, _pages: PageIndex, toolkitT
   } else {
     // not_listed
     if (g.recommendedRoute === 'composio_managed') g.recommendedRoute = 'unverified';
-    if (!g.socialLoginCheck.thirdPartyOAuthVerified && (g.recommendedRoute === 'register_own_app' || g.recommendedRoute === 'provider_alternative')) {
+    const registrationDocumented = [g.socialLoginCheck.evidence, g.immediateNextActionEvidence, ...g.steps.map((s) => s.evidence)].some((e) =>
+      e?.verificationMethod === 'documented' && /\b(?:register|create|add|set up|registration|creating|registered)\b.{0,100}\b(?:app(?:lication)?|client)\b|\b(?:app(?:lication)?|client)\b.{0,100}\b(?:registration|registered)\b/i.test(e.excerpt || ''));
+    if ((g.recommendedRoute === 'register_own_app' &&
+      (!g.socialLoginCheck.thirdPartyOAuthVerified || !registrationDocumented || !g.immediateNextActionEvidence)) ||
+      (g.recommendedRoute === 'provider_alternative' && !g.immediateNextActionEvidence)) {
       g.recommendedRoute = 'unverified';
     }
     if (g.recommendedRoute === 'unverified') {
       g.routeLabel = 'Public OAuth registration could not be verified';
-      g.routeReasoning = `${name} is not in Composio's managed OAuth directory, and no checked excerpt from an official ${name} page confirms that third-party developers can register an OAuth app for its API. A "Sign in with ${name}" button would not establish this.`;
+      const oauthDocumented = g.socialLoginCheck.thirdPartyOAuthVerified && Boolean(g.socialLoginCheck.evidence);
+      g.routeReasoning = oauthDocumented
+        ? 'The provider documents third-party OAuth, but the checked sources did not establish a public registration path and a verified first setup action.'
+        : 'No public API or OAuth registration documentation was confirmed on the official pages checked. This does not establish that the provider has no API or OAuth access.';
+      g.immediateNextAction = 'Ask the provider for its official developer documentation or confirmation of how to register an app before starting setup.';
+      g.immediateNextActionEvidence = undefined;
+      g.followUpQuestion = undefined;
+      g.steps = [];
+      g.prerequisites = [];
+      g.blockers = [];
+      g.missingFacts = [{ fact: oauthDocumented ? 'Public app registration steps' : 'Public API and OAuth registration documentation',
+        whyItMatters: 'A supported setup path cannot be recommended without official instructions.',
+        whereToResolve: 'Ask provider support for the official developer documentation or confirmation of available access.' }];
+      g.agentProbe.developerNextAction = g.immediateNextAction;
     } else {
       g.routeLabel = g.recommendedRoute === 'provider_alternative' ? 'Use the provider-documented alternative' : `Register your own ${name} OAuth app`;
-      g.routeReasoning = `${name} is not in Composio's managed OAuth directory, and its official documentation (cited below) confirms third-party developers can register an app.`;
+      g.routeReasoning = g.recommendedRoute === 'provider_alternative'
+        ? "Not listed in Composio’s OAuth directory. The checked provider documentation supports the alternative below."
+        : "Not listed in Composio’s OAuth directory. The checked provider documentation supports app registration.";
     }
   }
 

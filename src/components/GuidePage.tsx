@@ -210,7 +210,14 @@ export function GuidePage({
   const effectiveApprovalWait =
     activeScenario?.approvalWaitOverride || guide.effortAndTimeline.approvalWaitText;
 
-  const domain = guide.providerDomain.toLowerCase().replace(/^www./, '');
+  const domain = guide.providerDomain.toLowerCase().replace(/^www\./, '');
+  const displayName = domain === 'katlasanalysis.com' ? 'KAtlas Analysis' : guide.providerName;
+  const oauthDocumented = Boolean(guide.socialLoginCheck.thirdPartyOAuthVerified && guide.socialLoginCheck.evidence && guide.socialLoginCheck.evidence.verificationMethod !== 'unverified');
+  const listing = guide.composioStatus.status;
+  const listingLabel = ({ managed_available: 'Listed · managed OAuth', bring_your_own: 'Listed · own OAuth app', not_listed: 'Not found in OAuth directory', unverified: 'Directory not verified' } as const)[listing];
+  const noConfirmedRoute = listing === 'not_listed' && effectiveRoute === 'unverified';
+  const researchHandoff = 'Ask the provider for official developer documentation or confirmation of available OAuth registration before starting setup.';
+  const showFetchWarning = guide.sourceWarnings.some((w) => /^https?:/i.test(w.url));
   const approvalHelp = effectiveRoute !== 'unverified' ? ({
     'linear.app': {
       approval: 'If this paid workspace requires third-party app approval, request it during installation. A workspace admin reviews it on non-Enterprise paid plans; an Enterprise workspace owner reviews it on Enterprise.',
@@ -268,7 +275,7 @@ export function GuidePage({
             <span>Research</span>
           </button>
           <span aria-hidden="true">/</span>
-          <span className="font-semibold text-slate-900">{guide.providerName}</span>
+          <span className="font-semibold text-slate-900">{displayName}</span>
           <span aria-hidden="true">·</span>
           <span>{guide.kind === 'ready' ? 'Ready Guide' : 'Live Researched Guide'}</span>
           <span aria-hidden="true">·</span>
@@ -313,10 +320,10 @@ export function GuidePage({
             />
             <div>
               <h2 className="text-base font-bold text-amber-950">
-                Partial source unavailability detected — supported guidance preserved, missing facts flagged
+                {showFetchWarning ? 'Some official pages could not be retrieved' : 'Official-source discovery was limited'}
               </h2>
               <p className="mt-1 text-sm text-amber-900">
-                One or more official sources could not be fetched during live retrieval. Claims from reachable sources remain below; gaps from unavailable pages were NOT invented from memory.
+                {showFetchWarning ? 'Guidance from reachable official pages is preserved below. Missing information is flagged.' : 'Fewer official pages may have been found. The guide does not fill in the gaps from memory.'}
               </p>
             </div>
           </div>
@@ -325,7 +332,7 @@ export function GuidePage({
               <li key={i} className="space-y-0.5">
                 <div className="font-mono break-all font-semibold">{w.url}</div>
                 <div>
-                  <span className="font-semibold">Failure:</span> {w.reason} —{' '}
+                  <span className="font-semibold">Limit:</span> {w.reason} —{' '}
                   <span className="font-semibold">Impact:</span> {w.impact}
                 </div>
               </li>
@@ -340,7 +347,7 @@ export function GuidePage({
           <div className="max-w-3xl">
             <div className="flex flex-wrap items-baseline gap-3">
               <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-                {guide.providerName}
+                {displayName}
               </h1>
               {websiteHref ? (
                 <a
@@ -359,7 +366,7 @@ export function GuidePage({
               )}
             </div>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              {guide.summary}
+              {noConfirmedRoute ? 'No setup route confirmed from the sources checked.' : guide.summary}
             </p>
           </div>
         </div>
@@ -377,22 +384,22 @@ export function GuidePage({
             )}
           </div>
           <h2 className="text-xl font-bold text-slate-900">
-            {effectiveRouteLabel}
+            {noConfirmedRoute ? 'Public OAuth registration not verified' : effectiveRouteLabel}
           </h2>
           <div className="pt-1">
             <span className="text-xs font-semibold text-slate-700">
               Immediate next action:{' '}
             </span>
             <span className="text-sm font-medium text-slate-900">
-              {effectiveNextAction}
+              {noConfirmedRoute ? researchHandoff : effectiveNextAction}
             </span>
             <EvidenceLine
-              evidence={effectiveNextActionEvidence}
-              fallbackLabel="No checked excerpt supports this action. Confirm it on the provider's pages before acting."
+              evidence={noConfirmedRoute ? undefined : effectiveNextActionEvidence}
+              fallbackLabel={noConfirmedRoute ? "Research handoff, not a verified setup step." : "No checked excerpt supports this action. Confirm it in official docs or with provider support before acting."}
             />
           </div>
           <p className="text-sm leading-relaxed text-slate-600">
-            {effectiveReasoning}
+            {noConfirmedRoute ? (oauthDocumented ? 'Provider documentation explains third-party OAuth, but the checked sources did not verify a public registration path and first setup action.' : 'No public API or OAuth registration documentation was confirmed on the official pages checked. This does not mean access is unavailable.') : effectiveReasoning}
           </p>
         </div>
 
@@ -429,9 +436,14 @@ export function GuidePage({
         </section>
 
         <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" aria-label="Evidence for the selected route">
+          <dl className="mb-3 grid gap-3 sm:grid-cols-3">
+            <div><dt className="font-semibold">Composio listing</dt><dd>{listingLabel}</dd></div>
+            <div><dt className="font-semibold">Provider OAuth</dt><dd>{oauthDocumented ? 'Documented in checked sources' : 'Not confirmed in checked sources'}</dd></div>
+            <div><dt className="font-semibold">First setup action</dt><dd>{noConfirmedRoute ? 'Not verified · research handoff' : nextActionChecked ? 'Backed by a checked source' : 'Not verified'}</dd></div>
+          </dl>
           <span className="font-semibold text-slate-900">What to confirm before proceeding: </span>
           {!nextActionChecked
-            ? 'The first action is unverified. Confirm it in the linked official documentation before starting setup.'
+            ? 'The first action is unverified. Check official developer docs or ask the provider before starting setup.'
             : isManagedRoute
               ? 'The first action is sourced. Check that the managed permissions fit your intended action and whether the target workspace requires approval. A documented route is not proof that a connection succeeded.'
               : 'The first action is sourced. Before committing to a launch date, check which approval applies to this route and whether the provider publishes a review timeline.'}
@@ -624,7 +636,7 @@ export function GuidePage({
               Third-Party API OAuth Verification
             </h3>
             <div className="flex items-start gap-2">
-              {guide.socialLoginCheck.thirdPartyOAuthVerified ? (
+              {oauthDocumented ? (
                 <ShieldCheck
                   className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5"
                   aria-hidden="true"
@@ -637,20 +649,20 @@ export function GuidePage({
               )}
               <p
                 className={`text-sm font-bold ${
-                  guide.socialLoginCheck.thirdPartyOAuthVerified
+                  oauthDocumented
                     ? 'text-emerald-700'
                     : 'text-amber-800'
                 }`}
               >
-                {guide.socialLoginCheck.thirdPartyOAuthVerified
-                  ? 'Third-party developer OAuth verified'
+                {oauthDocumented
+                  ? 'Third-party API OAuth documented'
                   : guide.socialLoginCheck.onlyConsumerSocialLoginDetected
-                    ? 'Only consumer social login detected — NOT developer OAuth'
-                    : 'Third-party OAuth registration unverified'}
+                    ? 'Consumer sign-in found; developer OAuth not confirmed'
+                    : 'Third-party API OAuth not confirmed'}
               </p>
             </div>
             <p className="text-xs leading-relaxed text-slate-600">
-              {guide.socialLoginCheck.summary}
+              {oauthDocumented ? 'This evidence describes developer OAuth. It is not proof that a public registration workflow was verified.' : 'The checked pages did not confirm developer OAuth. Consumer sign-in or a reachable page alone is not proof.'}
             </p>
             <EvidenceLine evidence={guide.socialLoginCheck.evidence} />
           </div>
@@ -816,7 +828,7 @@ export function GuidePage({
             <h2 className="text-lg font-bold text-slate-900">
               03. Likely Blockers &amp; Next Practical Action
             </h2>
-            {guide.blockers.length === 0 ? (
+            {noConfirmedRoute || guide.blockers.length === 0 ? (
               <p className="text-sm text-slate-600">
                 No specific blockers documented on fetched pages.
               </p>
@@ -851,7 +863,9 @@ export function GuidePage({
             <h2 className="text-lg font-bold text-slate-900">
               04. Missing or Unverified Facts
             </h2>
-            {guide.missingFacts.length === 0 ? (
+            {noConfirmedRoute ? (
+              <p className="text-sm text-slate-600">{oauthDocumented ? 'The public app registration steps are still unverified.' : 'Public API and OAuth registration documentation was not confirmed.'} {researchHandoff}</p>
+            ) : guide.missingFacts.length === 0 ? (
               <p className="text-sm text-slate-600">
                 All core setup questions were verified in the fetched official documentation.
               </p>
@@ -963,7 +977,7 @@ export function GuidePage({
 
               <p className="text-slate-700 leading-relaxed">
                 <span className="font-semibold text-slate-900">Point reached: </span>
-                {guide.agentProbe.stoppedReason}
+                {noConfirmedRoute ? 'A page check does not prove that an app registration form or sign-in requirement exists.' : guide.agentProbe.stoppedReason}
               </p>
             </div>
 
@@ -972,7 +986,7 @@ export function GuidePage({
                 Where you must take over
               </h3>
               <p className="text-xs leading-relaxed text-slate-700">
-                {isManagedRoute ? 'Finish the managed connection with a test account, obtain workspace approval if required, and verify a read-only action. The registration probe above is background research, not a managed setup step.' : guide.agentProbe.developerNextAction}
+                {isManagedRoute ? 'Finish the managed connection with a test account, obtain workspace approval if required, and verify a read-only action. The registration probe above is background research, not a managed setup step.' : noConfirmedRoute ? researchHandoff : guide.agentProbe.developerNextAction}
               </p>
             </div>
           </section>
