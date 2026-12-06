@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+.vercel/
+authroute.zip
+update-for-ai-studio/

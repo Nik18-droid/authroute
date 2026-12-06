@@ -20,6 +20,7 @@ import {
   getSafeHref,
 } from '../lib/safeUrl';
 import { EvidenceLine } from './EvidenceLine';
+import { readJson } from '../lib/readJson';
 
 interface GuidePageProps {
   guideId: string;
@@ -68,7 +69,7 @@ export function GuidePage({
 
     fetch(`/api/guides/${encodeURIComponent(guideId)}`)
       .then(async (res) => {
-        const data = await res.json();
+        const data = await readJson(res);
         if (!res.ok) {
           throw new Error(data.error || 'Guide not found.');
         }
@@ -149,7 +150,7 @@ export function GuidePage({
           }),
         }
       );
-      const data = await res.json();
+      const data = await readJson(res);
       if (!res.ok) {
         throw new Error(data.error || 'Could not re-verify sources.');
       }
@@ -201,6 +202,9 @@ export function GuidePage({
   const effectiveRouteLabel = activeScenario?.routeLabel || guide.routeLabel;
   const effectiveNextAction =
     activeScenario?.immediateNextAction || guide.immediateNextAction;
+  const effectiveNextActionEvidence = activeScenario
+    ? activeScenario.immediateNextActionEvidence
+    : guide.immediateNextActionEvidence;
   const effectiveReasoning =
     activeScenario?.routeReasoning || guide.routeReasoning;
   const effectiveApprovalWait =
@@ -355,11 +359,28 @@ export function GuidePage({
             <span className="text-sm font-medium text-slate-900">
               {effectiveNextAction}
             </span>
+            <EvidenceLine
+              evidence={effectiveNextActionEvidence}
+              fallbackLabel="No checked excerpt supports this action. Confirm it on the provider's pages before acting."
+            />
           </div>
           <p className="text-sm leading-relaxed text-slate-600">
             {effectiveReasoning}
           </p>
         </div>
+
+        {guide.evidenceGate && (
+          <p className="text-xs text-slate-600">
+            Evidence check: {guide.evidenceGate.claimsPassed} of {guide.evidenceGate.claimsChecked} important claims
+            passed (excerpt found word for word on the cited page
+            {guide.evidenceGate.supportCheck === 'model'
+              ? ' and confirmed to support the claim by an automated check'
+              : guide.evidenceGate.supportCheck === 'human'
+                ? ' and reviewed by hand'
+                : '; the support check could not run, so nothing else is shown as verified'}
+            ). Claims that failed are marked Unverified and listed under missing facts.
+          </p>
+        )}
 
         {/* Focused Interactive Follow-Up Question */}
         {guide.followUpQuestion && (
@@ -590,7 +611,7 @@ export function GuidePage({
                   <p className="text-sm leading-relaxed text-slate-800">
                     {pre.text}
                   </p>
-                  <EvidenceLine evidence={pre.evidence} />
+                  <EvidenceLine evidence={pre.evidence} fallbackLabel="No checked excerpt supports this. See missing facts for what to check." />
                 </div>
               ))}
 
@@ -684,7 +705,7 @@ export function GuidePage({
                         {step.completionSignal}
                       </div>
 
-                      <EvidenceLine evidence={step.evidence} />
+                      <EvidenceLine evidence={step.evidence} fallbackLabel="No checked excerpt supports this. See missing facts for what to check." />
                     </li>
                   );
                 })}
@@ -720,7 +741,7 @@ export function GuidePage({
                       <span className="font-semibold">Next practical action: </span>
                       {blocker.nextAction}
                     </p>
-                    <EvidenceLine evidence={blocker.evidence} />
+                    <EvidenceLine evidence={blocker.evidence} fallbackLabel="No checked excerpt supports this. See missing facts for what to check." />
                   </div>
                 ))}
               </div>

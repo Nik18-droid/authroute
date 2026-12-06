@@ -5,6 +5,9 @@ import * as cheerio from 'cheerio';
 const MAX_REDIRECTS = 5;
 const FETCH_TIMEOUT_MS = 12000;
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB cap
+// Full page text is kept so the evidence gate can check excerpts anywhere on the page.
+// Prompts apply their own, smaller limits.
+const MAX_TEXT_CHARS = 150000;
 
 const BLOCKED_HOSTNAMES = new Set([
   'localhost',
@@ -225,7 +228,7 @@ function extractHtmlSignals(html: string, baseUrl: string) {
 
   return {
     title,
-    textContent: rawText.slice(0, 18000),
+    textContent: rawText.slice(0, MAX_TEXT_CHARS),
     excerpt: rawText.slice(0, 420),
     links: links.slice(0, 120),
     formFields: formFields.slice(0, 25),
@@ -410,7 +413,19 @@ export async function safeFetchPage(
 
       // Markdown or plain text
       const firstHeading = bodyText.match(/^#\s+(.+)$/m)?.[1]?.trim();
-      const cleanText = bodyText.slice(0, 18000);
+      const cleanText = bodyText.slice(0, MAX_TEXT_CHARS);
+      const mdLinks: ParsedLink[] = [];
+      for (const m of cleanText.matchAll(/(?<!!)\[([^\]]{0,200})\]\(([^)\s]+)\)/g)) {
+        try {
+          const abs = new URL(m[2], currentUrl);
+          if (abs.protocol === 'https:' || abs.protocol === 'http:') {
+            abs.hash = '';
+            mdLinks.push({ href: abs.toString(), text: m[1].replace(/[*_`]/g, '').trim().slice(0, 120) });
+          }
+        } catch {
+          // ignore malformed link
+        }
+      }
       return {
         url: rawUrl,
         finalUrl: currentUrl,
@@ -420,7 +435,7 @@ export async function safeFetchPage(
         title: firstHeading || new URL(currentUrl).hostname,
         textContent: cleanText,
         excerpt: cleanText.replace(/\s+/g, ' ').slice(0, 420),
-        links: [],
+        links: mdLinks.slice(0, 200),
         formFields: [],
         hasLoginGate: false,
         hasConsumerSocialLoginOnlyHint: false,

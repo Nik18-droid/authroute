@@ -1,9 +1,10 @@
 import type { IntegrationGuide } from '../shared/types.ts';
+import { applyReadyEvidence } from './readyEvidence.ts';
 
 const VERIFIED_DATE = '2026-12-05';
 const VERIFIED_ISO = '2026-12-05T23:27:00.000Z';
 
-export const READY_GUIDES: IntegrationGuide[] = [
+const RAW_READY_GUIDES: IntegrationGuide[] = [
   {
     id: 'github',
     kind: 'ready',
@@ -1222,3 +1223,6 @@ export const READY_GUIDES: IntegrationGuide[] = [
     ],
   },
 ];
+
+// Evidence is applied from readyEvidence.ts: only excerpts checked against the live pages survive.
+export const READY_GUIDES: IntegrationGuide[] = RAW_READY_GUIDES.map(applyReadyEvidence);

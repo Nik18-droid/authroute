@@ -53,6 +53,11 @@ export function EvidenceLine({ evidence, fallbackLabel }: EvidenceLineProps) {
       ) : (
         <span>{evidence.sourceTitle}</span>
       )}
+      {evidence.excerpt && (
+        <blockquote className="mt-1 w-full border-l-2 border-slate-300 pl-2 text-slate-700 italic">
+          &ldquo;{evidence.excerpt}&rdquo;
+        </blockquote>
+      )}
     </div>
   );
 }

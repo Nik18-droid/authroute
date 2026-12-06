@@ -4,7 +4,7 @@
 // excerpt state this specific claim?) was reviewed by hand. Claims with no entry here lose their
 // evidence and are shown as unverified with what to check next.
 
-import type { EvidenceRef, IntegrationGuide, MissingFactItem } from '../shared/types.js';
+import type { EvidenceRef, IntegrationGuide, MissingFactItem } from '../shared/types.ts';
 
 const CHECKED = '2026-12-06';
 

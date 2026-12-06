@@ -3,6 +3,33 @@ import path from 'node:path';
 import type { GuideSummaryItem, IntegrationGuide } from '../shared/types.ts';
 import { READY_GUIDES } from './readyGuides.ts';
 
+// ---- Upstash Redis (REST). Vercel's Marketplace integration sets KV_REST_API_URL/TOKEN.
+// Vercel's filesystem is temporary and per-instance, so share links need Redis there.
+function redisConfig(): { url: string; token: string } | null {
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  return url && token ? { url: url.replace(/\/$/, ''), token } : null;
+}
+
+async function redis(cmd: Array<string | number>): Promise<unknown> {
+  const cfg = redisConfig();
+  if (!cfg) throw new Error('Redis is not configured.');
+  const r = await fetch(cfg.url, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${cfg.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(cmd),
+  });
+  const data = (await r.json().catch(() => ({}))) as { result?: unknown; error?: string };
+  if (!r.ok || data.error) throw new Error(`Guide storage error: ${data.error || `HTTP ${r.status}`}`);
+  return data.result;
+}
+
+export function storageMode(): 'redis' | 'file' | 'unavailable' {
+  if (redisConfig()) return 'redis';
+  if (process.env.VERCEL) return 'unavailable';
+  return 'file';
+}
+
 const GUIDE_ID_REGEX = /^[a-z0-9][a-z0-9-]{1,72}$/;
 
 const BASE_DATA_DIR = path.resolve(process.cwd(), process.env.DATA_DIR || 'data');
@@ -41,6 +68,11 @@ async function persistToDisk(): Promise<void> {
 
 export async function initStore(): Promise<void> {
   if (initialized) return;
+  if (storageMode() !== 'file') {
+    for (const ready of READY_GUIDES) guidesMap.set(ready.id, ready);
+    initialized = true;
+    return;
+  }
   await fs.mkdir(BASE_DATA_DIR, { recursive: true });
 
   // Seed ready guides first
@@ -69,9 +101,18 @@ export async function initStore(): Promise<void> {
   initialized = true;
 }
 
+async function redisLiveGuides(limit = 50): Promise<IntegrationGuide[]> {
+  const ids = (await redis(['ZREVRANGE', 'guides:index', 0, limit - 1])) as string[] | null;
+  if (!ids?.length) return [];
+  const raw = (await redis(['MGET', ...ids.map((id) => `guide:${id}`)])) as Array<string | null>;
+  return raw.filter((v): v is string => typeof v === 'string').map((v) => JSON.parse(v) as IntegrationGuide);
+}
+
 export async function listGuideSummaries(): Promise<GuideSummaryItem[]> {
   await initStore();
-  return Array.from(guidesMap.values())
+  const all = new Map(guidesMap);
+  if (storageMode() === 'redis') for (const g of await redisLiveGuides()) all.set(g.id, g);
+  return Array.from(all.values())
     .sort((a, b) => {
       if (a.kind !== b.kind) return a.kind === 'ready' ? -1 : 1;
       return b.updatedAt.localeCompare(a.updatedAt);
@@ -97,7 +138,13 @@ export async function listGuideSummaries(): Promise<GuideSummaryItem[]> {
 export async function getGuideById(id: string): Promise<IntegrationGuide | null> {
   await initStore();
   if (!isValidGuideId(id)) return null;
-  return guidesMap.get(id) ?? null;
+  const local = guidesMap.get(id);
+  if (local) return local;
+  if (storageMode() === 'redis') {
+    const raw = await redis(['GET', `guide:${id}`]);
+    return typeof raw === 'string' ? (JSON.parse(raw) as IntegrationGuide) : null;
+  }
+  return null;
 }
 
 export async function findReadyGuideMatch(query: string): Promise<IntegrationGuide | null> {
@@ -126,10 +173,21 @@ export async function saveGuide(guide: IntegrationGuide): Promise<IntegrationGui
   if (!isValidGuideId(guide.id)) {
     throw new Error(`Invalid guide ID: ${guide.id}`);
   }
+  const mode = storageMode();
+  if (mode === 'unavailable') {
+    throw new Error(
+      'Guide storage is not configured on this deployment, so a share link cannot be created. Connect Upstash Redis in Vercel (Storage tab) to set KV_REST_API_URL and KV_REST_API_TOKEN, then redeploy.'
+    );
+  }
+  if (mode === 'redis') {
+    await redis(['SET', `guide:${guide.id}`, JSON.stringify(guide)]);
+    await redis(['ZADD', 'guides:index', Date.parse(guide.updatedAt) || Date.now(), guide.id]);
+    return guide;
+  }
   guidesMap.set(guide.id, guide);
-  writeQueue = writeQueue.then(() => persistToDisk()).catch((err) => {
-    console.error('[store] Failed to persist guides:', err);
-  });
-  await writeQueue;
+  // Errors are no longer swallowed: a guide is only reported as saved if it really was.
+  const write = writeQueue.then(() => persistToDisk());
+  writeQueue = write.catch(() => undefined);
+  await write;
   return guide;
 }

@@ -14,6 +14,25 @@ export interface EvidenceRef {
   dateChecked: string;
   verificationMethod: VerificationMethod;
   excerpt?: string;
+  /** Set by the evidence gate. 'model' = Gemini support check, 'human' = reviewed by hand (ready guides). */
+  supportCheckedBy?: 'model' | 'human';
+}
+
+/** One claim that failed the evidence gate, kept so the developer knows exactly what to check. */
+export interface GateFailure {
+  claim: string;
+  location: string;
+  sourceUrl?: string;
+  excerpt?: string;
+  reason: string;
+}
+
+export interface EvidenceGateReport {
+  checkedAt: string;
+  claimsChecked: number;
+  claimsPassed: number;
+  supportCheck: 'model' | 'human' | 'unavailable';
+  failures: GateFailure[];
 }
 
 export interface SourceRecord {
@@ -67,6 +86,7 @@ export interface FollowUpOption {
   recommendedRoute: RecommendedRoute;
   routeLabel: string;
   immediateNextAction: string;
+  immediateNextActionEvidence?: EvidenceRef;
   routeReasoning: string;
   additionalPrerequisites: string[];
   approvalWaitOverride?: string;
@@ -168,6 +188,7 @@ export interface IntegrationGuide {
   recommendedRoute: RecommendedRoute;
   routeLabel: string;
   immediateNextAction: string;
+  immediateNextActionEvidence?: EvidenceRef;
   routeReasoning: string;
   composioStatus: ComposioAuthStatus;
   socialLoginCheck: SocialLoginCheck;
@@ -182,6 +203,8 @@ export interface IntegrationGuide {
   sourcesChecked: SourceRecord[];
   qaVerificationNotes?: QaVerificationNote[];
   simulatedUnavailablePatterns?: string[];
+  evidenceGate?: EvidenceGateReport;
+  model?: string;
 }
 
 export interface GuideSummaryItem {

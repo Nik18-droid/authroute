@@ -13,8 +13,8 @@ import type {
   GateFailure,
   IntegrationGuide,
   MissingFactItem,
-} from '../shared/types.js';
-import { generateContentResilient } from './geminiClient.js';
+} from '../shared/types.ts';
+import { generateContentResilient } from './geminiClient.ts';
 
 export const MIN_EXCERPT_CHARS = 20;
 

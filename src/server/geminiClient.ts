@@ -2,8 +2,8 @@ import { GoogleGenAI, type GenerateContentParameters, type GenerateContentRespon
 
 // Free-tier models by default. Override with GEMINI_MODEL / GEMINI_FALLBACK_MODEL; never hard-code
 // a paid or preview model here.
-export const PRIMARY_RESEARCH_MODEL = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
-export const FALLBACK_RESEARCH_MODEL = (process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite').trim();
+export const PRIMARY_RESEARCH_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+export const FALLBACK_RESEARCH_MODEL = (process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.1-flash-lite').trim();
 
 let cachedClient: GoogleGenAI | null = null;
 let cachedKey: string | undefined;
@@ -69,7 +69,8 @@ export async function generateContentResilient(
         return await ai.models.generateContent({ ...params, model });
       } catch (err) {
         lastError = err;
-        if (isQuotaError(err)) break; // try the fallback model with the SAME request
+        const status = Number((err as { status?: unknown } | null)?.status);
+        if (status === 404 || isQuotaError(err)) break; // try the other free text model
         if (isTransientError(err) && attempt < maxAttempts) {
           await sleep(1500 * attempt);
           continue;

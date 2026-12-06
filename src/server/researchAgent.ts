@@ -13,7 +13,8 @@ import type {
   VerificationMethod,
 } from '../shared/types.ts';
 import { lookupComposioManagedAuth } from './composioDirectory.ts';
-import { generateContentResilient } from './geminiClient.ts';
+import { generateContentResilient, PRIMARY_RESEARCH_MODEL } from './geminiClient.ts';
+import { applyEvidenceGate, buildPageIndex, excerptOnPage, type PageIndex } from './evidenceGate.ts';
 import { safeFetchPage, type SafeFetchResult } from './safeFetch.ts';
 import { findReadyGuideMatch, saveGuide } from './store.ts';
 
@@ -199,8 +200,18 @@ export async function identifyProvider(
     }
   }
 
-  // If the user typed a direct website URL or domain, resolve it directly without ambiguity
   const directUrl = looksLikeDomainOrUrl(query);
+  const requestedHost = directUrl ? new URL(directUrl).hostname.replace(/^www\./, '').toLowerCase() : '';
+  // Normalize known names only. Generation still checks the live toolkit and official evidence.
+  if (query.toLowerCase() === 'gmail' || requestedHost === 'gmail.com' || requestedHost === 'mail.google.com') {
+    return {
+      status: 'resolved',
+      candidate: { name: 'Gmail', domain: 'mail.google.com', website: 'https://mail.google.com/', description: 'Google’s email service.' },
+      note: 'Recognized Gmail. The guide will check the live Composio toolkit.'
+    };
+  }
+
+  // If the user typed a direct website URL or domain, resolve it directly without ambiguity
   if (directUrl) {
     const parsed = new URL(directUrl);
     const domain = parsed.hostname.replace(/^www\./, '').toLowerCase();
@@ -232,7 +243,7 @@ export async function identifyProvider(
     };
   }
 
-  // Bare provider name: use Gemini (with Google Search if quota allows, else standard disambiguation)
+  // A free text model proposes leads, not evidence. Verify leads against live homepages.
   const prompt = `A developer wants to integrate their AI agent with the software product or web service named: "${query}".
 Determine whether "${query}" unambiguously refers to one well-known software/API provider, OR whether the name is genuinely ambiguous between 2 to 4 distinct products/companies (for example, "Mercury" could mean Mercury Bank vs Mercury Reader; "Square" vs "Squarespace"; "Base" could mean Basecamp vs Base network; "Linear" is unambiguous).
 
@@ -255,10 +266,9 @@ If unambiguous, set "ambiguous": false and return exactly 1 candidate. If ambigu
     {
       contents: prompt,
       config: {
-        tools: [{ googleSearch: {} }],
+        responseMimeType: 'application/json',
       },
-    },
-    { allowWithoutSearchOnQuota: true }
+    }
   );
 
   const text = cleanJsonText(res.text);
@@ -274,8 +284,8 @@ If unambiguous, set "ambiguous": false and return exactly 1 candidate. If ambigu
     parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : {};
   }
 
-  const validCandidates = (parsed.candidates || [])
-    .filter((c) => c && c.name && c.website)
+  const candidateLeads = (Array.isArray(parsed.candidates) ? parsed.candidates : []).slice(0, 4)
+    .filter((c) => c && typeof c.name === 'string' && typeof c.website === 'string')
     .map((c) => {
       let website = c.website.trim();
       if (!/^https?:\/\//i.test(website)) website = `https://${website}`;
@@ -292,6 +302,18 @@ If unambiguous, set "ambiguous": false and return exactly 1 candidate. If ambigu
         description: (c.description || '').trim(),
       };
     });
+
+  const validCandidates = (await Promise.all(candidateLeads.map(async (candidate) => {
+    if (!looksLikeDomainOrUrl(candidate.website)) return null;
+    const live = await safeFetchPage(candidate.website, {
+      simulateUnavailablePatterns: options.simulateUnavailablePatterns,
+    });
+    if (live.status !== 'fetched') return null;
+    const evidence = ((live.title || '') + ' ' + (live.textContent || '').slice(0, 12000)).toLowerCase();
+    const label = query.toLowerCase().trim();
+    if (!label || !evidence.includes(label)) return null;
+    return { ...candidate, description: (live.excerpt || '').slice(0, 180) };
+  }))).filter((candidate): candidate is DisambiguationCandidate => candidate !== null);
 
   if (validCandidates.length === 0) {
     throw new Error(
@@ -312,11 +334,12 @@ If unambiguous, set "ambiguous": false and return exactly 1 candidate. If ambigu
   return {
     status: 'resolved',
     candidate: validCandidates[0],
-    note: parsed.note || `Identified ${validCandidates[0].name} (${validCandidates[0].domain}).`,
+    note: `Matched ${validCandidates[0].name} (${validCandidates[0].domain}) against its live homepage.`,
   };
 }
 
 interface DiscoveredDocs {
+  searchWarning?: string;
   officialDocUrls: string[];
   registrationEntryPointUrl?: string;
   alreadyFetchedMap: Map<string, SafeFetchResult>;
@@ -350,6 +373,9 @@ async function discoverOfficialUrls(
       `https://docs.${rootDomain}`,
       `https://${rootDomain}/developers`,
       `https://${rootDomain}/docs`,
+      `https://docs.${rootDomain}/guide/auth/`,
+      `https://docs.${rootDomain}/authentication`,
+      `https://developers.${rootDomain}/oauth`,
     ])
   );
 
@@ -403,57 +429,20 @@ async function discoverOfficialUrls(
     }
   }
 
-  // Stage B: Optional Gemini Google Search enrichment (if direct discovery found < 3 high-signal OAuth URLs)
-  const highSignalDirect = Array.from(scoredMap.values())
-    .sort((a, b) => b.score - a.score)
-    .filter((item) => item.score >= 30);
-
-  let modelEntryPoint: string | undefined;
-
-  if (highSignalDirect.length < 3) {
-    try {
-      const discoveryPrompt = `Find up to 5 real, official documentation URLs on ${rootDomain} (or its official developer portal) for "${providerName}" (${providerWebsite}) covering:
-1. Third-party OAuth 2.0 app registration / authentication (NOT consumer "Sign in with Google")
-2. Direct URL to the developer portal / OAuth app creation page (if one exists)
-3. App review / marketplace / verification requirements (if any)
-
-Return ONLY JSON (no markdown fences):
-{
-  "officialDocUrls": ["https://..."],
-  "registrationEntryPointUrl": "https://... or empty string"
-}`;
-
-      const res = await generateContentResilient({
-        contents: discoveryPrompt,
-        config: {
-          tools: [{ googleSearch: {} }],
-        },
-      });
-      const text = cleanJsonText(res.text);
-      let parsed: { officialDocUrls?: string[]; registrationEntryPointUrl?: string } = {};
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        const m = text.match(/\{[\s\S]*\}/);
-        if (m) parsed = JSON.parse(m[0]);
-      }
-
-      for (const u of parsed.officialDocUrls || []) {
-        if (typeof u === 'string' && /^https?:\/\//i.test(u) && !u.includes('vertexaisearch')) {
-          const clean = u.trim().replace(/#.*$/, '');
-          scoredMap.set(clean, { href: clean, text: 'Search discovered', score: 80 });
-        }
-      }
-      if (
-        parsed.registrationEntryPointUrl &&
-        /^https?:\/\//i.test(parsed.registrationEntryPointUrl.trim())
-      ) {
-        modelEntryPoint = parsed.registrationEntryPointUrl.trim();
-      }
-    } catch {
-      // Search grounding unavailable or quota-limited; rely cleanly on direct live portal discovery
-    }
+  // A fetched portal page can itself be the relevant doc, even when there are no links to it.
+  for (const page of validPortalPages) {
+    const excerpt = page.textContent.slice(0, 16000);
+    if (!/oauth|authorization code/i.test(excerpt) || !/client id|client secret|redirect uri|callback url|access token/i.test(excerpt)) continue;
+    const href = page.url.replace(/#.*$/, '');
+    const score = Math.max(60, scoreDocLink(href, page.title || '', rootDomain));
+    if ((scoredMap.get(href)?.score || 0) < score) scoredMap.set(href, { href, text: page.title || 'Official developer docs', score });
   }
+
+  // Discover live sources directly. The free text model never invents source URLs.
+  const highSignalDirect = Array.from(scoredMap.values()).filter((item) => item.score >= 30);
+  const searchWarning = highSignalDirect.length < 3
+    ? 'Only official pages found by direct discovery were used. Steps without supporting evidence are marked unverified.'
+    : undefined;
 
   const topDocUrls = Array.from(scoredMap.values())
     .sort((a, b) => b.score - a.score)
@@ -471,7 +460,6 @@ Return ONLY JSON (no markdown fences):
   }
 
   const extractedPortal =
-    modelEntryPoint ||
     extractRegistrationPortalFromText(
       validPortalPages.map((p) => p.textContent),
       discoveredLinks,
@@ -479,6 +467,7 @@ Return ONLY JSON (no markdown fences):
     );
 
   return {
+    searchWarning,
     officialDocUrls: topDocUrls,
     registrationEntryPointUrl: extractedPortal,
     alreadyFetchedMap,
@@ -643,14 +632,37 @@ export async function generateLiveGuide(
     excerpt: homepageResult.excerpt,
   });
 
-  // 2. Discover official developer/OAuth docs directly via live portal/llms.txt crawling (+ optional search)
-  const discovered = await discoverOfficialUrls(
-    providerName,
-    providerDomain,
-    providerWebsite,
-    homepageResult.status === 'fetched' ? homepageResult : null,
-    simPatterns
-  );
+  // 2. Route the research.
+  //    Exact Composio toolkit match: Composio's toolkit page is the instruction source, plus only
+  //    provider pages that Composio's page itself links to. No open web search.
+  //    Otherwise: discover official provider pages (direct discovery first, search as leads only).
+  const composioExact =
+    composioLookup.composioStatus.status === 'managed_available' ||
+    composioLookup.composioStatus.status === 'bring_your_own';
+  const composioLinkedDocs = composioExact
+    ? Array.from(
+        new Set(
+          (composioLookup.toolkitLinks || [])
+            .map((l) => l.href.replace(/#.*$/, ''))
+            .filter((h) => {
+              try {
+                return getRootDomain(new URL(h).hostname) === rootDomain;
+              } catch {
+                return false;
+              }
+            })
+        )
+      ).slice(0, 3)
+    : [];
+  const discovered: DiscoveredDocs = composioExact
+    ? { officialDocUrls: composioLinkedDocs, alreadyFetchedMap: new Map() }
+    : await discoverOfficialUrls(
+        providerName,
+        providerDomain,
+        providerWebsite,
+        homepageResult.status === 'fetched' ? homepageResult : null,
+        simPatterns
+      );
 
   // 3. Actually fetch every discovered official doc URL over HTTP in parallel
   const uniqueDocUrls = discovered.officialDocUrls.filter((u) => u !== providerWebsite);
@@ -707,11 +719,13 @@ export async function generateLiveGuide(
 
   if (composioLookup.toolkitDocContent) {
     succeededDocTexts.push(
-      `--- SOURCE URL: ${composioLookup.composioStatus.toolkitDocUrl} (HTTP 200, Composio Toolkit Docs) ---\n${composioLookup.toolkitDocContent.slice(0, 4000)}`
+      `--- SOURCE URL: ${composioLookup.composioStatus.toolkitDocUrl} (HTTP 200, Composio Toolkit Docs: full setup instructions) ---\n${composioLookup.toolkitDocContent.slice(0, 40000)}`
     );
   }
 
-  if (homepageResult.status === 'fetched') {
+  // The homepage is only used for provider research. For a Composio toolkit match the
+  // instructions come from Composio's page (and the provider pages it links to).
+  if (!composioExact && homepageResult.status === 'fetched') {
     succeededDocTexts.push(
       `--- SOURCE URL: ${homepageResult.url} (HTTP ${homepageResult.httpStatus}, Provider Homepage) ---\nTitle: ${homepageResult.title}\nConsumer-Social-Login-Only Signal: ${homepageResult.hasConsumerSocialLoginOnlyHint}\nExcerpt:\n${homepageResult.textContent.slice(0, 3000)}`
     );
@@ -720,7 +734,7 @@ export async function generateLiveGuide(
   for (const docRes of fetchedDocs) {
     if (docRes.status === 'fetched') {
       succeededDocTexts.push(
-        `--- SOURCE URL: ${docRes.url} (HTTP ${docRes.httpStatus}, Official Doc) ---\nTitle: ${docRes.title}\nObserved Form Fields: ${docRes.formFields.join(', ') || 'none'}\nContent:\n${docRes.textContent.slice(0, 7500)}`
+        `--- SOURCE URL: ${docRes.url} (HTTP ${docRes.httpStatus}, Official Doc) ---\nTitle: ${docRes.title}\nObserved Form Fields: ${docRes.formFields.join(', ') || 'none'}\nContent:\n${docRes.textContent.slice(0, 14000)}`
       );
     }
   }
@@ -744,6 +758,9 @@ STRICT EVIDENCE RULES (NON-NEGOTIABLE):
    - ONLY observations from the live Agent Probe report below may use verificationMethod: "tested".
    - NEVER invent credentials, test results, or fake approvals.
 6. Every sourceUrl you cite in evidence MUST be copied verbatim from the list of ALLOWED CITATION URLs provided below.
+6b. Every evidence object MUST include "excerpt": one or two sentences copied CHARACTER FOR CHARACTER from that same source page (20 to 300 characters) that directly states the specific claim it supports. Code checks that the excerpt is on the cited page, and a strict checker confirms it supports that exact claim. An excerpt from an unrelated section fails. Claims that fail are shown to the developer as unverified, so never cite a loosely related passage.
+6c. "immediateNextAction" must be ONE concrete action taken from the sources, with "immediateNextActionEvidence". Each follow-up option's immediateNextAction also needs "immediateNextActionEvidence".
+6d. ${composioExact ? `This provider is an exact match in Composio's toolkit library (${composioLookup.composioStatus.status}). Take instructions ONLY from the Composio toolkit page and the provider pages it links to. If those pages do not cover something, say so in missingFacts. Do not add steps from memory.` : `Use only the fetched official provider pages.`}
 7. Include ONE focused followUpQuestion (2–3 options) when a product choice (e.g. Composio-managed vs custom branding/rate limits, internal vs external customers, or scope breadth) materially changes the recommended route.`;
 
   const synthesisPrompt = `TARGET PROVIDER:
@@ -791,7 +808,7 @@ Generate a structured IntegrationGuide JSON answering:
       verificationMethod: { type: Type.STRING },
       excerpt: { type: Type.STRING },
     },
-    required: ['sourceUrl', 'sourceTitle', 'verificationMethod'],
+    required: ['sourceUrl', 'sourceTitle', 'verificationMethod', 'excerpt'],
   };
 
   const responseSchema = {
@@ -801,6 +818,7 @@ Generate a structured IntegrationGuide JSON answering:
       recommendedRoute: { type: Type.STRING },
       routeLabel: { type: Type.STRING },
       immediateNextAction: { type: Type.STRING },
+      immediateNextActionEvidence: evidenceSchema,
       routeReasoning: { type: Type.STRING },
       socialLoginCheck: {
         type: Type.OBJECT,
@@ -833,6 +851,7 @@ Generate a structured IntegrationGuide JSON answering:
                 recommendedRoute: { type: Type.STRING },
                 routeLabel: { type: Type.STRING },
                 immediateNextAction: { type: Type.STRING },
+                immediateNextActionEvidence: evidenceSchema,
                 routeReasoning: { type: Type.STRING },
                 additionalPrerequisites: {
                   type: Type.ARRAY,
@@ -1123,6 +1142,7 @@ Generate a structured IntegrationGuide JSON answering:
               recommendedRoute: string;
               routeLabel: string;
               immediateNextAction: string;
+              immediateNextActionEvidence?: EvidenceRef;
               routeReasoning: string;
               additionalPrerequisites?: string[];
               approvalWaitOverride?: string;
@@ -1133,6 +1153,7 @@ Generate a structured IntegrationGuide JSON answering:
               recommendedRoute: sanitizeRoute(opt.recommendedRoute),
               routeLabel: opt.routeLabel,
               immediateNextAction: opt.immediateNextAction,
+              immediateNextActionEvidence: sanitizeEvidence(opt.immediateNextActionEvidence),
               routeReasoning: opt.routeReasoning,
               additionalPrerequisites: opt.additionalPrerequisites || [],
               approvalWaitOverride: opt.approvalWaitOverride || undefined,
@@ -1184,6 +1205,7 @@ Generate a structured IntegrationGuide JSON answering:
     recommendedRoute,
     routeLabel,
     immediateNextAction,
+    immediateNextActionEvidence: sanitizeEvidence(rawSynth.immediateNextActionEvidence),
     routeReasoning,
     composioStatus: composioLookup.composioStatus,
     socialLoginCheck: {
@@ -1249,10 +1271,127 @@ Generate a structured IntegrationGuide JSON answering:
     sourceWarnings,
     sourcesChecked,
     simulatedUnavailablePatterns: simPatterns.length ? simPatterns : undefined,
+    model: PRIMARY_RESEARCH_MODEL,
   };
+
+  if (discovered.searchWarning) {
+    guide.sourceWarnings.push({ url: 'Google Search grounding', reason: discovered.searchWarning, impact: 'Fewer official pages may have been found. Nothing was filled in from memory.' });
+  }
+
+  const managedAuthUrl = 'https://docs.composio.dev/docs/authentication';
+  const managedAuthDoc = guide.composioStatus.status === 'managed_available'
+    ? await safeFetchPage(managedAuthUrl + '.md', { simulateUnavailablePatterns: simPatterns, acceptHeader: 'text/markdown,text/plain,*/*' })
+    : undefined;
+  if (managedAuthDoc) {
+    guide.sourcesChecked.push({ url: managedAuthUrl, finalUrl: managedAuthDoc.finalUrl,
+      title: 'Composio Authentication', category: 'composio_directory', status: managedAuthDoc.status,
+      httpStatus: managedAuthDoc.httpStatus, checkedAt: managedAuthDoc.checkedAt, errorReason: managedAuthDoc.errorReason });
+  }
+  // 7. Evidence gate: every important claim must quote its cited page AND support that claim.
+  const pages = buildPageIndex([
+    { urls: [managedAuthUrl, managedAuthDoc?.finalUrl], text: managedAuthDoc?.status === 'fetched' ? managedAuthDoc.textContent : '' },
+    { urls: [composioLookup.composioStatus.directoryUrl, 'https://docs.composio.dev/toolkits/managed-auth.md'], text: composioLookup.directoryText || '' },
+    { urls: [composioLookup.composioStatus.toolkitDocUrl], text: composioLookup.toolkitDocContent || '' },
+    { urls: [homepageResult.url, homepageResult.finalUrl, providerWebsite], text: homepageResult.status === 'fetched' ? homepageResult.textContent : '' },
+    ...fetchedDocs.map((d) => ({ urls: [d.url, d.finalUrl], text: d.status === 'fetched' ? d.textContent : '' })),
+  ]);
+  // The live Composio authentication guide documents the Connect Link flow.
+  // Use its exact statement and run the same evidence gate as other actions.
+  if (guide.composioStatus.status === 'managed_available') {
+    const url = managedAuthUrl;
+    const excerpt = 'Your users connect their accounts through a secure Connect Link, and Composio manages their tokens for you.';
+    const supported = excerptOnPage(excerpt, pages.get(url) || '');
+    const action = supported
+      ? 'Have the user connect their account through Composio’s secure Connect Link.'
+      : 'Open Composio’s managed OAuth directory and check the connection instructions for this toolkit.';
+    const evidence: EvidenceRef | undefined = supported ? {
+      sourceUrl: url, sourceTitle: 'Composio Authentication',
+      dateChecked: guide.createdAt.slice(0, 10), verificationMethod: 'documented', excerpt,
+    } : undefined;
+    guide.immediateNextAction = action;
+    guide.immediateNextActionEvidence = evidence;
+    const options = guide.followUpQuestion?.options || [];
+    const managedOptions = options.filter((option) => option.recommendedRoute === 'composio_managed');
+    for (const option of managedOptions) {
+      option.immediateNextAction = action;
+      option.immediateNextActionEvidence = evidence ? { ...evidence } : undefined;
+    }
+    if (guide.followUpQuestion) {
+      if (managedOptions.length) guide.followUpQuestion.defaultOptionId = managedOptions[0].id;
+      else guide.followUpQuestion = undefined; // Do not override the verified route with an unrelated default.
+    }
+  }
+  guide.evidenceGate = await applyEvidenceGate(guide, { pages, supportMode: 'model' });
+
+  // 8. Deterministic route rules, applied after the gate so only verified evidence counts.
+  applyRouteRules(guide, pages, composioLookup.toolkitDocContent);
 
   await saveGuide(guide);
   return guide;
+}
+
+/**
+ * The route is decided by code from verified facts, never by model prose:
+ * - Composio "managed" listing -> Composio-managed OAuth.
+ * - Composio "bring your own" listing -> register your own app.
+ * - Composio directory unavailable -> NOT "register your own app"; managed auth is unknown.
+ * - Not listed -> "register your own app" only if third-party registration was verified.
+ */
+export function applyRouteRules(g: IntegrationGuide, _pages: PageIndex, toolkitText?: string): void {
+  const cs = g.composioStatus.status;
+  const name = g.providerName;
+  if (cs === 'managed_available') {
+    g.recommendedRoute = 'composio_managed';
+    g.routeLabel = 'Composio-managed OAuth';
+    g.routeReasoning = `Composio lists ${name} under "Composio-managed OAuth available", so you can start without registering your own ${name} OAuth app. Register your own app only if the managed app's scopes, branding or review status do not fit your use case.`;
+  } else if (cs === 'bring_your_own') {
+    g.recommendedRoute = 'register_own_app';
+    g.routeLabel = 'Register your own OAuth app (Composio: bring your own)';
+    g.routeReasoning = `Composio lists ${name} under "Bring your own OAuth app", so Composio does not provide the OAuth app. You register your own app with ${name} and give Composio its client ID and secret.`;
+  } else if (cs === 'unverified') {
+    g.recommendedRoute = 'unverified';
+    g.routeLabel = 'Composio managed auth could not be checked';
+    g.routeReasoning = `Composio's managed OAuth directory could not be read, so it is unknown whether Composio already provides a ${name} OAuth app. Do not register your own app until this is checked.${g.socialLoginCheck.thirdPartyOAuthVerified ? ` The provider steps below are documented in case you do need your own app.` : ''}`;
+    g.immediateNextAction = `Open Composio's managed OAuth directory and check whether ${name} is listed before registering your own app.`;
+    g.immediateNextActionEvidence = undefined;
+  } else {
+    // not_listed
+    if (g.recommendedRoute === 'composio_managed') g.recommendedRoute = 'unverified';
+    if (!g.socialLoginCheck.thirdPartyOAuthVerified && (g.recommendedRoute === 'register_own_app' || g.recommendedRoute === 'provider_alternative')) {
+      g.recommendedRoute = 'unverified';
+    }
+    if (g.recommendedRoute === 'unverified') {
+      g.routeLabel = 'Public OAuth registration could not be verified';
+      g.routeReasoning = `${name} is not in Composio's managed OAuth directory, and no checked excerpt from an official ${name} page confirms that third-party developers can register an OAuth app for its API. A "Sign in with ${name}" button would not establish this.`;
+    } else {
+      g.routeLabel = g.recommendedRoute === 'provider_alternative' ? 'Use the provider-documented alternative' : `Register your own ${name} OAuth app`;
+      g.routeReasoning = `${name} is not in Composio's managed OAuth directory, and its official documentation (cited below) confirms third-party developers can register an app.`;
+    }
+  }
+
+  if (cs === 'managed_available' || cs === 'bring_your_own') {
+    if (!toolkitText) {
+      g.missingFacts.unshift({
+        fact: `Composio's ${name} toolkit page could not be loaded, so its setup instructions are not shown.`,
+        whyItMatters: 'The route comes from the directory listing only; setup details, scopes and caveats are missing.',
+        whereToResolve: "Open Composio's toolkit page directly.",
+        resolveUrl: g.composioStatus.toolkitDocUrl,
+      });
+    } else if (!g.steps.some((st) => st.evidence)) {
+      g.missingFacts.unshift({
+        fact: `Composio's ${name} page did not yield any verified setup steps.`,
+        whyItMatters: 'The instructions may be incomplete for your use case.',
+        whereToResolve: "Read Composio's toolkit page and its linked provider pages.",
+        resolveUrl: g.composioStatus.toolkitDocUrl,
+      });
+    }
+  }
+
+  const gate = g.evidenceGate;
+  g.summary = `${g.routeLabel}. ${gate ? `${gate.claimsPassed} of ${gate.claimsChecked} important claims verified against official pages` : 'Evidence not checked'}${g.sourceWarnings.length ? `; ${g.sourceWarnings.length} source warning(s)` : ''}.`;
+  if (!/estimate/i.test(g.effortAndTimeline.handsOnBasis)) {
+    g.effortAndTimeline.handsOnBasis = `Agent estimate, not provider data. ${g.effortAndTimeline.handsOnBasis}`;
+  }
 }
 
 export async function reverifyGuideSources(
@@ -1269,8 +1408,10 @@ export async function reverifyGuideSources(
     redirectTarget?: string;
     errorReason?: string;
   }>;
+  excerptChecks: Array<{ sourceUrl: string; excerpt: string; result: 'found' | 'not_found' | 'page_unavailable' }>;
 }> {
   const checkedAt = new Date().toISOString();
+  const pageText = new Map<string, string>();
   const results = await Promise.all(
     guide.sourcesChecked.map(async (src) => {
       const targetUrl = src.finalUrl || src.url;
@@ -1279,6 +1420,10 @@ export async function reverifyGuideSources(
         followRedirects: !isPortal,
         simulateUnavailablePatterns,
       });
+      if (live.status === 'fetched') {
+        pageText.set(src.url, live.textContent);
+        pageText.set(targetUrl, live.textContent);
+      }
       return {
         url: src.url,
         title: src.title,
@@ -1291,5 +1436,29 @@ export async function reverifyGuideSources(
     })
   );
 
-  return { checkedAt, results };
+  // Re-check every cited excerpt against the page as it is today.
+  const index = buildPageIndex(Array.from(pageText.entries()).map(([url, text]) => ({ urls: [url], text })));
+  const evidence: EvidenceRef[] = [];
+  const walk = (o: unknown) => {
+    if (!o || typeof o !== 'object') return;
+    const r = o as Record<string, unknown>;
+    if (typeof r.sourceUrl === 'string' && typeof r.excerpt === 'string' && 'verificationMethod' in r) {
+      evidence.push(r as unknown as EvidenceRef);
+      return;
+    }
+    for (const v of Object.values(r)) walk(v);
+  };
+  walk(guide);
+  const excerptChecks = evidence
+    .filter((e) => e.verificationMethod !== 'tested')
+    .map((e) => {
+      const page = index.get(e.sourceUrl);
+      return {
+        sourceUrl: e.sourceUrl,
+        excerpt: e.excerpt || '',
+        result: (!page ? 'page_unavailable' : excerptOnPage(e.excerpt, page) ? 'found' : 'not_found') as 'found' | 'not_found' | 'page_unavailable',
+      };
+    });
+
+  return { checkedAt, results, excerptChecks };
 }

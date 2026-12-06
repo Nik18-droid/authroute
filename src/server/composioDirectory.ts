@@ -1,5 +1,5 @@
 import type { ComposioAuthStatus, ComposioSecondaryToolkit, SourceRecord } from '../shared/types.ts';
-import { safeFetchPage } from './safeFetch.ts';
+import { safeFetchPage, type ParsedLink } from './safeFetch.ts';
 
 const COMPOSIO_DIRECTORY_HTML_URL = 'https://docs.composio.dev/toolkits/managed-auth';
 const COMPOSIO_DIRECTORY_MD_URL = 'https://docs.composio.dev/toolkits/managed-auth.md';
@@ -21,6 +21,7 @@ interface DirectoryCache {
 }
 
 let directoryCache: DirectoryCache | null = null;
+let directoryTextCache = '';
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
 function parseManagedAuthMarkdown(md: string): {
@@ -82,6 +83,8 @@ export async function lookupComposioManagedAuth(
   composioStatus: ComposioAuthStatus;
   sources: SourceRecord[];
   toolkitDocContent?: string;
+  toolkitLinks?: ParsedLink[];
+  directoryText?: string;
 }> {
   const sources: SourceRecord[] = [];
   const checkedAt = new Date().toISOString();
@@ -92,10 +95,12 @@ export async function lookupComposioManagedAuth(
     !bypassCache && directoryCache && Date.now() - directoryCache.fetchedAt < CACHE_TTL_MS;
 
   let entries: ParsedToolkitEntry[] = [];
+  let directoryTextForGate = '';
   let dirCheckedAt = checkedAt;
 
   if (cacheValid && directoryCache) {
     entries = directoryCache.entries;
+    directoryTextForGate = directoryTextCache;
     dirCheckedAt = directoryCache.checkedAt;
     sources.push({
       url: COMPOSIO_DIRECTORY_HTML_URL,
@@ -138,6 +143,8 @@ export async function lookupComposioManagedAuth(
     }
 
     const parsed = parseManagedAuthMarkdown(res.textContent);
+    directoryTextForGate = res.textContent;
+    if (!bypassCache) directoryTextCache = res.textContent;
     entries = parsed.entries;
     dirCheckedAt = res.checkedAt;
     if (!bypassCache && entries.length > 0) {
@@ -187,12 +194,9 @@ export async function lookupComposioManagedAuth(
     );
   });
 
-  // Prefer managed exact match first, then BYO exact match
-  const primary =
-    exactMatches.find((m) => m.managed) ||
-    exactMatches[0] ||
-    relatedMatches.find((m) => m.managed) ||
-    undefined;
+  // Exact matches only. A prefix match ("Google" -> "Google Ads") could send a developer to the
+  // wrong toolkit, so related toolkits are only listed as secondary, never used as the route.
+  const primary = exactMatches.find((m) => m.managed) || exactMatches[0] || undefined;
 
   const secondaryToolkits: ComposioSecondaryToolkit[] = [...exactMatches, ...relatedMatches]
     .filter((m) => m !== primary)
@@ -218,6 +222,7 @@ export async function lookupComposioManagedAuth(
 
   // Fetch the toolkit's specific markdown doc for richer evidence (auth schemes, caveats)
   let toolkitDocContent: string | undefined;
+  let toolkitLinks: ParsedLink[] = [];
   const toolkitMdUrl = primary.docPath.startsWith('http')
     ? primary.docPath
     : `https://docs.composio.dev${primary.docPath.startsWith('/') ? '' : '/'}${primary.docPath}`;
@@ -228,7 +233,11 @@ export async function lookupComposioManagedAuth(
   });
 
   if (tkRes.status === 'fetched') {
-    toolkitDocContent = tkRes.textContent.slice(0, 6000);
+    // Keep ALL setup instructions (FAQ, own-app steps, scopes). Only the long per-tool
+    // reference that starts at "## Tools" is dropped.
+    const cut = tkRes.textContent.search(/^##\s+(Tools|Triggers)\s*$/m);
+    toolkitDocContent = cut > 0 ? tkRes.textContent.slice(0, cut) : tkRes.textContent;
+    toolkitLinks = tkRes.links;
     sources.push({
       url: primary.docUrl,
       finalUrl: toolkitMdUrl,
@@ -262,10 +271,12 @@ export async function lookupComposioManagedAuth(
       directoryUrl: COMPOSIO_DIRECTORY_HTML_URL,
       checkedAt: dirCheckedAt,
       note: primary.managed
-        ? `Listed under "Composio-managed OAuth available" as ${primary.name} (${primary.slug}). Composio provides a shared production OAuth app; register your own app only if you need custom consent branding, dedicated provider rate limits, or scopes outside the managed app.`
-        : `Listed under "Bring your own OAuth app" as ${primary.name} (${primary.slug}). Composio does not supply a managed OAuth app for this toolkit—you must register your own OAuth app and pass its client ID and secret into a custom auth config.`,
+        ? `Listed under "Composio-managed OAuth available" as ${primary.name} (${primary.slug}).`
+        : `Listed under "Bring your own OAuth app" as ${primary.name} (${primary.slug}). Composio does not provide the OAuth app for this toolkit.`,
     },
     sources,
     toolkitDocContent,
+    toolkitLinks,
+    directoryText: directoryTextForGate,
   };
 }

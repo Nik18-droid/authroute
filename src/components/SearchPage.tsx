@@ -16,6 +16,7 @@ import type {
   IdentifyResponse,
 } from '../shared/types';
 import { formatShortDate, getRouteToneClasses, getSafeHref } from '../lib/safeUrl';
+import { readJson } from '../lib/readJson';
 
 interface SearchPageProps {
   onOpenGuide: (guideId: string) => void;
@@ -52,7 +53,7 @@ export function SearchPage({ onOpenGuide }: SearchPageProps) {
     try {
       const res = await fetch('/api/guides');
       if (!res.ok) return;
-      const data = (await res.json()) as { guides?: GuideSummaryItem[] };
+      const data = (await readJson(res)) as { guides?: GuideSummaryItem[] };
       setGuides(data.guides || []);
     } finally {
       setLoadingGuides(false);
@@ -86,7 +87,7 @@ export function SearchPage({ onOpenGuide }: SearchPageProps) {
           simulateUnavailablePatterns: parseSimPatterns(),
         }),
       });
-      const data = await res.json();
+      const data = await readJson(res);
       if (!res.ok) {
         throw new Error(data.error || 'Failed to generate live guide.');
       }
@@ -124,8 +125,8 @@ export function SearchPage({ onOpenGuide }: SearchPageProps) {
           simulateUnavailablePatterns: parseSimPatterns(),
         }),
       });
-      const data = (await res.json()) as IdentifyResponse & { error?: string };
-      if (!res.ok) {
+      const data = (await readJson(res)) as IdentifyResponse & { error?: string };
+      if (!res.ok || data.error) {
         throw new Error(data.error || 'Provider identification failed.');
       }
 
