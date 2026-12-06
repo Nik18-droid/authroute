@@ -12,15 +12,19 @@ A developer needs to know whether an integration is viable before committing to 
 2. **Integration route:** Use Composio’s managed OAuth app where it fits, or configure credentials for your own app.
 3. **End-user connection:** Each user authorizes access to their own account. Registering the provider app is not the same as completing these connections.
 
-AuthRoute recommends the route and gives the first source-backed action. It does not register apps or connect live accounts.
+AuthRoute recommends the route and gives the first source-backed action. The Integration overview puts that decision before the full checklist, because developers need to know which path they’re on before they start configuring OAuth. Setup estimates, when available, are separate from workspace approval and provider review. AuthRoute does not register apps or connect live accounts.
 
-## Try it
+## Review it in three steps
+
+1. **[Open the Snapchat ready guide](https://authroute.vercel.app/g/snapchat).** See where an Organization Admin starts when the developer has to register their own OAuth app.
+2. **[Search Calendly on the live app](https://authroute.vercel.app).** Enter `calendly.com` and click **Research** to generate a managed-auth guide outside the four starter guides. Copy its link and reopen it signed out.
+3. **Search `https://katlasanalysis.com`.** See what happens when public registration cannot be verified. The guide tells you what to ask the provider, without guessing a route.
+
+### Other ready guides
 
 - **GitHub:** Compare managed OAuth with a GitHub App when access must be limited to specific repositories.
 - **Slack:** Compare managed and custom routes when workspace installation or branding matters.
 - **Google Drive:** See how the files an agent needs to access affect the choice of scopes.
-- **Snapchat:** See the bring-your-own OAuth path for the Marketing API. Open the ready guide or check Snap’s official setup instructions from its first action.
-- **Live generation:** Enter **HubSpot** or an app outside the three starter guides. Copy the generated guide link and open it in another browser session.
 
 ## Setup
 
@@ -56,7 +60,9 @@ The code defaults are `gemini-3.5-flash-lite` (`GEMINI_MODEL`) and `gemini-3.1-f
 | Could not verify | GitHub and Google Drive | The GitHub registration probe returned an access denial. Google Console required sign-in. No app registration was completed. |
 | Could not verify | Provider wait and some custom setup steps | A passing HTTP response is not proof of a setup step or approval timeline. Unsupported instructions stay unverified. |
 
-The table records manual checks. Re-run these checks against the final build after deployment; do not treat preview results as production results:
+Production checks on 6 December 2026 (commit `19dcbcd`): [HubSpot](https://authroute.vercel.app/g/hubspot-f69aaf) and [Calendly](https://authroute.vercel.app/g/calendly-ef4ae8) generated live; the new HubSpot share link reopened in a separate tab. [Snapchat](https://authroute.vercel.app/g/snapchat) opened and its public setup instructions were checked against Snap’s docs. [KAtlas Analysis](https://authroute.vercel.app/g/katlas-analysis-a23110) generated from its official URL and reported registration as unverified. These were not authenticated setup attempts. Type check, build and 6 unit tests passed on that commit; independent source audit and full scripted acceptance were not confirmed from the review environment.
+
+Re-run these checks against the final build after deployment:
 
 ```bash
 npm test

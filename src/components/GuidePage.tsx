@@ -207,8 +207,6 @@ export function GuidePage({
     : guide.immediateNextActionEvidence;
   const effectiveReasoning =
     activeScenario?.routeReasoning || guide.routeReasoning;
-  const effectiveApprovalWait =
-    activeScenario?.approvalWaitOverride || guide.effortAndTimeline.approvalWaitText;
 
   const domain = guide.providerDomain.toLowerCase().replace(/^www\./, '');
   const displayName = domain === 'katlasanalysis.com' ? 'KAtlas Analysis' : guide.providerName;
@@ -256,6 +254,23 @@ export function GuidePage({
   const verifiedWait = !selectedRouteDiffers && guide.effortAndTimeline.approvalWaitStatus !== 'timeline_unverified' &&
     guide.effortAndTimeline.approvalWaitEvidence?.verificationMethod === 'documented' ? guide.effortAndTimeline.approvalWaitText : undefined;
   const overviewWait = isManagedRoute ? 'Workspace-dependent' : verifiedWait || 'Not verified';
+  const isGitHubApp = guide.kind === 'ready' && domain === 'github.com' && activeScenario?.id === 'fine-grained-repo';
+  const isManagedGitHub = guide.kind === 'ready' && domain === 'github.com' && isManagedRoute && nextActionChecked;
+  const documentedSetupRange = !selectedRouteDiffers && !isManagedRoute && nextActionChecked && effectiveRoute !== 'unverified' &&
+    /[0-9].*(min|hour)/i.test(guide.effortAndTimeline.handsOnRange) ? guide.effortAndTimeline.handsOnRange : undefined;
+  const setupEstimate = isGitHubApp ? '30–45 min' : isManagedGitHub ? 'About 10 min' : documentedSetupRange;
+  const setupEstimateBasis = isGitHubApp
+    ? 'Assumes you can register the GitHub App, select repository permissions, and verify the callback. Excludes approval waits.'
+    : isManagedGitHub
+      ? 'Assumes Composio and a GitHub test account are ready. Covers creating a connection and checking a read-only action, not organization approval.'
+      : setupEstimate
+        ? guide.effortAndTimeline.handsOnBasis
+        : 'No route-specific estimate is available. Confirm prerequisites and test-account access before budgeting.';
+  const setupTime = setupEstimate ? `${setupEstimate} (estimate)` : 'Not independently timed';
+  const hasConnectLinkEvidence = isManagedRoute && nextActionChecked && listing === 'managed_available';
+  const connectLinkDocs = 'https://docs.composio.dev/docs/authentication#manually-triggering-authentication';
+  const showConnectLinkPrep = hasConnectLinkEvidence && !/generate a composio connect link/i.test(effectiveNextAction);
+  const probeAttempted = guide.agentProbe.status !== 'not_applicable' && Boolean(guide.agentProbe.entryPointUrl);
   const hasPrerequisites = isManagedRoute || (!separateBaseSteps && guide.prerequisites.length > 0) ||
     Boolean(activeScenario?.additionalPrerequisites?.length);
   const websiteHref = getSafeHref(guide.providerWebsite);
@@ -297,7 +312,7 @@ export function GuidePage({
           </span>
           <span aria-hidden="true">·</span>
           <span className="font-mono tabular-nums">
-            {fetchedCount} verified{failedCount > 0 ? `, ${failedCount} unavailable` : ''}
+            {fetchedCount} sources checked{failedCount > 0 ? `, ${failedCount} unavailable` : ''}
           </span>
         </div>
 
@@ -389,7 +404,7 @@ export function GuidePage({
           </div>
           <dl className="grid gap-2 border-b border-slate-200 bg-white px-4 py-3 text-xs text-slate-700 sm:grid-cols-3 sm:px-5">
             <div><dt className="font-semibold text-slate-900">Difficulty</dt><dd><span className="font-semibold">{difficulty.label}.</span> {difficulty.reason}</dd></div>
-            <div><dt className="font-semibold text-slate-900">Hands-on setup</dt><dd>Not independently timed</dd></div>
+            <div><dt className="font-semibold text-slate-900">Hands-on setup</dt><dd>{setupTime}</dd></div>
             <div><dt className="font-semibold text-slate-900">Approval wait</dt><dd>{overviewWait}</dd></div>
           </dl>
           <ol className="space-y-3 px-4 py-4 text-sm leading-relaxed text-slate-700 sm:px-5">
@@ -402,6 +417,7 @@ export function GuidePage({
               <strong className="text-blue-950">3. First action:</strong>{' '}
               {noConfirmedRoute ? researchHandoff : effectiveNextAction}
               {actionSource && <a href={actionSource} target="_blank" rel="noopener noreferrer" aria-label="Official source for the first action (opens in a new tab)" className="mt-1 flex w-fit items-center gap-1 text-xs font-semibold text-blue-800 underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">Official source <ExternalLink className="h-3 w-3" aria-hidden="true" /></a>}
+              {showConnectLinkPrep && <p className="mt-1 text-xs text-slate-700">For your first test, <a className="font-semibold text-blue-800 underline" href={connectLinkDocs} target="_blank" rel="noopener noreferrer">generate a Connect Link for a test user</a>.</p>}
               {!nextActionChecked && !noConfirmedRoute && <span className={`mt-1 block ${amberBadge}`}>First action unverified</span>}
             </li>
             <li><strong className="text-slate-900">4. What to check:</strong>{' '}
@@ -610,10 +626,10 @@ export function GuidePage({
                 Hands-on setup:{' '}
               </span>
               <span className="font-mono text-xs font-semibold tabular-nums text-slate-900">
-                {isManagedRoute ? 'Not independently timed' : guide.effortAndTimeline.handsOnRange}
+                {setupTime}
               </span>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                {isManagedRoute ? 'Depends on the auth configuration and test account. Workspace approval is separate.' : guide.effortAndTimeline.handsOnBasis}
+                {setupEstimateBasis}
               </p>
             </div>
             <div className="pt-1">
@@ -621,12 +637,12 @@ export function GuidePage({
                 {isManagedRoute ? 'Workspace approval:' : 'External approval wait:'}{' '}
               </span>
               <span className="text-xs font-semibold text-slate-900">
-                {isManagedRoute ? 'Depends on the workspace' : effectiveApprovalWait}
+                {isManagedRoute ? 'Depends on the workspace' : verifiedWait || 'Not verified'}
               </span>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                {isManagedRoute ? 'No separate provider app review for using the managed credentials. Any workspace approval and its timing depend on the customer’s policy.' : guide.effortAndTimeline.approvalWaitBasis}
+                {isManagedRoute ? 'No separate provider app review for using the managed credentials. Any workspace approval and its timing depend on the customer’s policy.' : verifiedWait ? guide.effortAndTimeline.approvalWaitBasis : 'No approval wait is confirmed for this route. Check provider review and any organization approval separately.'}
               </p>
-              {!isManagedRoute && <EvidenceLine evidence={guide.effortAndTimeline.approvalWaitEvidence} />}
+              {verifiedWait && <EvidenceLine evidence={guide.effortAndTimeline.approvalWaitEvidence} />}
             </div>
           </div>
 
@@ -921,7 +937,7 @@ export function GuidePage({
                 Agent Preparation vs. Takeover
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Tested (Observed) ·{' '}
+                {probeAttempted ? 'Entry point checked' : 'Documentation checked'} ·{' '}
                 <span className="font-mono tabular-nums">
                   {formatShortDate(guide.agentProbe.checkedAt)}
                 </span>
@@ -942,7 +958,7 @@ export function GuidePage({
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-slate-900">
-                  Live Entry-Point Probe
+                  {probeAttempted ? 'Live Entry-Point Probe' : 'Registration not tested'}
                 </span>
                 {guide.agentProbe.httpStatus && (
                   <span className="font-mono font-semibold tabular-nums text-slate-700">

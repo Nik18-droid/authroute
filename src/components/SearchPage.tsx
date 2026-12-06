@@ -317,7 +317,7 @@ export function SearchPage({ onOpenGuide }: SearchPageProps) {
                       <strong className="font-semibold text-slate-900 block">
                         Bypass ready library
                       </strong>
-                      Force fresh live retrieval even if a pre-verified guide exists (GitHub, Slack, Google Drive).
+                      Force fresh live retrieval even if a ready guide exists.
                     </span>
                   </label>
                 </div>
@@ -436,7 +436,7 @@ export function SearchPage({ onOpenGuide }: SearchPageProps) {
             Ready Guides
           </h2>
           <p className="text-xs text-slate-500">
-            Pre-verified against live official docs · Opens immediately
+            Prepared from official documentation · Opens immediately
           </p>
         </div>
 
@@ -469,7 +469,7 @@ export function SearchPage({ onOpenGuide }: SearchPageProps) {
                       </p>
                       <div className="mt-3 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                         <span className="font-mono tabular-nums">
-                          {item.sourcesFetchedCount} sources verified
+                          {item.sourcesFetchedCount} sources checked
                         </span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">
@@ -581,7 +581,7 @@ export function SearchPage({ onOpenGuide }: SearchPageProps) {
                         {composioText}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-slate-600">
-                        {g.sourcesFetchedCount} ok
+                        {g.sourcesFetchedCount} checked
                         {g.sourcesFailedCount > 0 && (
                           <span className="text-red-700">
                             {' '}

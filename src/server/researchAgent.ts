@@ -1312,10 +1312,10 @@ Generate a structured IntegrationGuide JSON answering:
   // Use its exact statement and run the same evidence gate as other actions.
   if (guide.composioStatus.status === 'managed_available') {
     const url = managedAuthUrl;
-    const excerpt = 'Your users connect their accounts through a secure Connect Link, and Composio manages their tokens for you.';
+    const excerpt = 'Call `session.authorize()` to generate a Connect Link on demand';
     const supported = excerptOnPage(excerpt, pages.get(url) || '');
     const action = supported
-      ? 'Have the user connect their account through Composio’s secure Connect Link.'
+      ? 'Generate a Composio Connect Link for a test user, then ask them to open it and connect their account.'
       : 'Open Composio’s managed OAuth directory and check the connection instructions for this toolkit.';
     const evidence: EvidenceRef | undefined = supported ? {
       sourceUrl: url, sourceTitle: 'Composio Authentication',
